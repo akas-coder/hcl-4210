@@ -1,10 +1,10 @@
-package com.akash.splitify;
+package com.akash.splitify.user_service;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 
 @SpringBootTest
-class SplitifyApplicationTests {
+class UserServiceApplicationTests {
 
 	@Test
 	void contextLoads() {

@@ -1,14 +1,14 @@
-package com.akash.splitify;
+package com.akash.splitify.user_service;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
 @SpringBootApplication
-public class SplitifyApplication {
+public class UserServiceApplication {
 
 	public static void main(String[] args) {
-		SpringApplication.run(SplitifyApplication.class, args);
-		System.out.println("Splitify Application started");
+		SpringApplication.run(UserServiceApplication.class, args);
+		System.out.println("User-Service started");
 	}
 
 }
