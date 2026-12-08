@@ -1,0 +1,119 @@
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: hrms-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-1234}
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./mysql-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD:-1234}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - hrms-network
+
+  hrms-eureka-server:
+    build:
+      context: ./hrmsEurekaServer/hrmsEurekaServer
+      dockerfile: Dockerfile
+    container_name: hrms-eureka-server
+    restart: unless-stopped
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
+    ports:
+      - "8761:8761"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8761/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 25s
+    networks:
+      - hrms-network
+
+  hrms-attendance-service:
+    build:
+      context: ./hrmsdatabase/hrmsdatabase
+      dockerfile: Dockerfile
+    container_name: hrms-attendance-service
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+      hrms-eureka-server:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
+      ATTENDANCE_DB_URL: ${ATTENDANCE_DB_URL:-jdbc:mysql://mysql:3306/hrms_hrmsdatabase?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true}
+      DB_USERNAME: ${DB_USERNAME:-root}
+      DB_PASSWORD: ${DB_PASSWORD:-1234}
+      EUREKA_URI: ${EUREKA_URI:-http://hrms-eureka-server:8761/eureka/}
+    ports:
+      - "8081:8081"
+    networks:
+      - hrms-network
+
+  hrms-payroll-service:
+    build:
+      context: ./hrmsPayroll/hrmsPayroll
+      dockerfile: Dockerfile
+    container_name: hrms-payroll-service
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+      hrms-eureka-server:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
+      PAYROLL_DB_URL: ${PAYROLL_DB_URL:-jdbc:mysql://mysql:3306/hrms_payroll?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true}
+      DB_USERNAME: ${DB_USERNAME:-root}
+      DB_PASSWORD: ${DB_PASSWORD:-1234}
+      EUREKA_URI: ${EUREKA_URI:-http://hrms-eureka-server:8761/eureka/}
+    ports:
+      - "8082:8082"
+    networks:
+      - hrms-network
+
+  hrms-api-gateway:
+    build:
+      context: ./hrmsApiGateway/hrmsApiGateway
+      dockerfile: Dockerfile
+    container_name: hrms-api-gateway
+    restart: unless-stopped
+    depends_on:
+      hrms-eureka-server:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
+      EUREKA_URI: ${EUREKA_URI:-http://hrms-eureka-server:8761/eureka/}
+    ports:
+      - "8080:8080"
+    networks:
+      - hrms-network
+
+  hrms-frontend:
+    build:
+      context: ./hrms-frontend
+      dockerfile: Dockerfile
+    container_name: hrms-frontend
+    restart: unless-stopped
+    depends_on:
+      - hrms-api-gateway
+    ports:
+      - "80:80"
+    networks:
+      - hrms-network
+
+volumes:
+  mysql_data:
+
+networks:
+  hrms-network:
+    driver: bridge

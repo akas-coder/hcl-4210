@@ -1,0 +1,21 @@
+# Environment files (keep .env.example)
+.env
+.env.*
+!.env.example
+
+# Maven / Java build outputs
+target/
+*.jar
+*.war
+*.class
+
+# Node / Frontend
+node_modules/
+dist/
+
+# IDE & OS files
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db

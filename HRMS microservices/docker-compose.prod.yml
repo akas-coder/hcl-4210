@@ -1,0 +1,89 @@
+services:
+  hrms-eureka-server:
+    build:
+      context: ./hrmsEurekaServer/hrmsEurekaServer
+      dockerfile: Dockerfile
+    container_name: hrms-eureka-server
+    restart: unless-stopped
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      JAVA_TOOL_OPTIONS: ${JAVA_TOOL_OPTIONS:--XX:MaxRAMPercentage=75.0}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8761/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 25s
+    networks:
+      - hrms-network
+
+  hrms-attendance-service:
+    build:
+      context: ./hrmsdatabase/hrmsdatabase
+      dockerfile: Dockerfile
+    container_name: hrms-attendance-service
+    restart: unless-stopped
+    depends_on:
+      hrms-eureka-server:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      JAVA_TOOL_OPTIONS: ${JAVA_TOOL_OPTIONS:--XX:MaxRAMPercentage=75.0}
+      ATTENDANCE_DB_URL: jdbc:mysql://${RDS_ENDPOINT:?RDS_ENDPOINT is required}:3306/${ATTENDANCE_DB_NAME:-hrms_hrmsdatabase}?useSSL=true&requireSSL=true
+      DB_USERNAME: ${DB_USERNAME:?DB_USERNAME is required}
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+      EUREKA_URI: ${EUREKA_URI:-http://hrms-eureka-server:8761/eureka/}
+    networks:
+      - hrms-network
+
+  hrms-payroll-service:
+    build:
+      context: ./hrmsPayroll/hrmsPayroll
+      dockerfile: Dockerfile
+    container_name: hrms-payroll-service
+    restart: unless-stopped
+    depends_on:
+      hrms-eureka-server:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      JAVA_TOOL_OPTIONS: ${JAVA_TOOL_OPTIONS:--XX:MaxRAMPercentage=75.0}
+      PAYROLL_DB_URL: jdbc:mysql://${RDS_ENDPOINT:?RDS_ENDPOINT is required}:3306/${PAYROLL_DB_NAME:-hrms_payroll}?useSSL=true&requireSSL=true
+      DB_USERNAME: ${DB_USERNAME:?DB_USERNAME is required}
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+      EUREKA_URI: ${EUREKA_URI:-http://hrms-eureka-server:8761/eureka/}
+    networks:
+      - hrms-network
+
+  hrms-api-gateway:
+    build:
+      context: ./hrmsApiGateway/hrmsApiGateway
+      dockerfile: Dockerfile
+    container_name: hrms-api-gateway
+    restart: unless-stopped
+    depends_on:
+      hrms-eureka-server:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      JAVA_TOOL_OPTIONS: ${JAVA_TOOL_OPTIONS:--XX:MaxRAMPercentage=75.0}
+      EUREKA_URI: ${EUREKA_URI:-http://hrms-eureka-server:8761/eureka/}
+    networks:
+      - hrms-network
+
+  hrms-frontend:
+    build:
+      context: ./hrms-frontend
+      dockerfile: Dockerfile
+    container_name: hrms-frontend
+    restart: unless-stopped
+    depends_on:
+      - hrms-api-gateway
+    ports:
+      - "80:80"
+    networks:
+      - hrms-network
+
+networks:
+  hrms-network:
+    driver: bridge

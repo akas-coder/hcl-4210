@@ -98,17 +98,22 @@ export const employeeApi = {
 // ==========================================
 export const attendanceApi = {
   // POST /v1/user/api/attendance/markattendance
-  markAttendance: ({ empId, attendancedate, inTime, outTime, comment }) =>
-    request('/v1/user/api/attendance/markattendance', {
+  markAttendance: ({ empId, attendancedate, inTime, outTime, comment }) => {
+    const toLocalDateTime = (val) => {
+      if (!val) return null;
+      return val.includes('T') ? val : `${attendancedate}T${val}`;
+    };
+    return request('/v1/user/api/attendance/markattendance', {
       method: 'POST',
       body: JSON.stringify({
         employee: { empId: Number(empId) },
         attendancedate,
-        inTime: inTime || null,
-        outTime: outTime || null,
+        inTime: toLocalDateTime(inTime),
+        outTime: toLocalDateTime(outTime),
         comment: comment || '',
       }),
-    }),
+    });
+  },
 
   // GET /v1/user/api/attendance/employee/{empId}/monthly?month=...&year=...
   getMonthlyAttendance: (empId, month, year) => {

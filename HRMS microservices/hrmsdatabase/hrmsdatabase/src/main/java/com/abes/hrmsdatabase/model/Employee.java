@@ -1,5 +1,6 @@
 package com.abes.hrmsdatabase.model;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -16,6 +17,7 @@ public class Employee {
 	private String designation;
 	private String stack;
 	private String email;
+	@JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
 	private String password;
 
 	// Default Constructor (Required by JPA)
