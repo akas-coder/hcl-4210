@@ -12,5 +12,4 @@ public class ExpenceServiceApplication {
 		SpringApplication.run(ExpenceServiceApplication.class, args);
 		System.out.println("expence-service started");
 	}
-
 }

@@ -6,7 +6,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 
 @FeignClient(name = "group-service")
 public interface GroupClient {
-
     @GetMapping("/api/groups/{groupId}/members/{userId}")
     Boolean isMember(@PathVariable("groupId") Long groupId, @PathVariable("userId") Long userId);
 }
