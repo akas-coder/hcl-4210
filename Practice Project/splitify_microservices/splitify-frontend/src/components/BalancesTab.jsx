@@ -6,11 +6,12 @@ import {
   getSettlements,
   getSettlement,
   createSettlement,
+  sendPaymentReminder,
   getErrorMessage,
   money,
 } from '../api/api.js';
 
-function BalancesTab({ group, userName }) {
+function BalancesTab({ group, userName, onChanged }) {
   const [balances, setBalances] = useState([]);
   const [debts, setDebts] = useState([]);
   const [settlements, setSettlements] = useState([]);
@@ -20,6 +21,7 @@ function BalancesTab({ group, userName }) {
   const [paidBy, setPaidBy] = useState('');
   const [paidTo, setPaidTo] = useState('');
   const [amount, setAmount] = useState('');
+  const [success, setSuccess] = useState('');
   const [error, setError] = useState('');
 
   const memberIds = group.memberIds || [];
@@ -45,19 +47,33 @@ function BalancesTab({ group, userName }) {
 
   function handleSettle(debt) {
     setError('');
+    setSuccess('');
     createSettlement({
       groupId: group.id,
       paidBy: debt.fromUserId,
       paidTo: debt.toUserId,
       amount: debt.amount,
     })
-      .then(() => loadAll())
+      .then(() => {
+        setSuccess('Settlement recorded!');
+        loadAll();
+        if (onChanged) onChanged();
+      })
+      .catch(err => setError(getErrorMessage(err)));
+  }
+
+  function handleRemind(debt) {
+    setError('');
+    setSuccess('');
+    sendPaymentReminder(group.id, debt.fromUserId, debt.amount)
+      .then(() => setSuccess(`Payment reminder sent to ${userName(debt.fromUserId)}!`))
       .catch(err => setError(getErrorMessage(err)));
   }
 
   function handleManualSettlement(e) {
     e.preventDefault();
     setError('');
+    setSuccess('');
     if (memberIds.length < 2) {
       setError('Need at least 2 members in the group to record a settlement.');
       return;
@@ -73,7 +89,9 @@ function BalancesTab({ group, userName }) {
     })
       .then(() => {
         setAmount('');
+        setSuccess('Payment recorded!');
         loadAll();
+        if (onChanged) onChanged();
       })
       .catch(err => setError(getErrorMessage(err)));
   }
@@ -108,6 +126,7 @@ function BalancesTab({ group, userName }) {
 
   return (
     <div>
+      {success && <p className="success">{success}</p>}
       {error && <p className="error">{error}</p>}
 
       <h3>Who owes whom</h3>
@@ -118,7 +137,10 @@ function BalancesTab({ group, userName }) {
             <strong>{userName(debt.fromUserId)}</strong> pays <strong>{userName(debt.toUserId)}</strong>{' '}
             {money(debt.amount)}
           </span>
-          <button className="small" onClick={() => handleSettle(debt)}>Settle</button>
+          <div style={{ display: 'flex', gap: '6px' }}>
+            <button className="small secondary" onClick={() => handleRemind(debt)}>Remind</button>
+            <button className="small" onClick={() => handleSettle(debt)}>Settle</button>
+          </div>
         </div>
       ))}
 
@@ -127,14 +149,20 @@ function BalancesTab({ group, userName }) {
         <thead>
           <tr>
             <th>Member</th>
-            <th>Balance</th>
+            <th>Total Paid</th>
+            <th>Total Share</th>
+            <th>Net Balance</th>
+            <th>Expenses</th>
           </tr>
         </thead>
         <tbody>
           {balances.map(balance => (
             <tr key={balance.userId}>
               <td>{userName(balance.userId)}</td>
+              <td>{money(balance.totalPaid)}</td>
+              <td>{money(balance.totalOwed)}</td>
               <td>{describeBalance(balance.netAmount)}</td>
+              <td>{balance.expenseCount || 0}</td>
             </tr>
           ))}
         </tbody>

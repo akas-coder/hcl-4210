@@ -29,6 +29,10 @@ public class UserController {
     public List<UserRequest> getAllUsers() {
         return userService.getAllUsers();
     }
+    @GetMapping("/search")
+    public List<UserRequest> searchUsers(@org.springframework.web.bind.annotation.RequestParam(value = "query", required = false) String query) {
+        return userService.searchUsers(query);
+    }
     @PutMapping("/{id}")
     public UserRequest updateUser(@PathVariable Long id, @Valid @RequestBody UserRequest request) {
         return userService.updateUser(id, request);

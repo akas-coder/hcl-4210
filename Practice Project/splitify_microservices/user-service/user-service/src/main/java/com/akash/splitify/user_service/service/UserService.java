@@ -45,6 +45,19 @@ public class UserService {
         return result;
     }
 
+    public List<UserRequest> searchUsers(String query) {
+        if (query == null || query.isBlank()) {
+            return getAllUsers();
+        }
+        String trimmed = query.trim();
+        List<User> users = userRepository.findByNameContainingIgnoreCaseOrEmailContainingIgnoreCase(trimmed, trimmed);
+        List<UserRequest> result = new ArrayList<>();
+        for (User user : users) {
+            result.add(convertToDto(user));
+        }
+        return result;
+    }
+
     public UserRequest updateUser(Long id, UserRequest request) {
         User user = findUser(id);
         if (request.getEmail() != null && !request.getEmail().equalsIgnoreCase(user.getEmail())) {
@@ -55,6 +68,9 @@ public class UserService {
         }
         user.setName(request.getName());
         user.setPhone(request.getPhone());
+        if (request.getProfilePictureUrl() != null) {
+            user.setProfilePictureUrl(request.getProfilePictureUrl());
+        }
 
         User saved = userRepository.save(user);
         return convertToDto(saved);
@@ -79,6 +95,7 @@ public class UserService {
         dto.setName(user.getName());
         dto.setEmail(user.getEmail());
         dto.setPhone(user.getPhone());
+        dto.setProfilePictureUrl(user.getProfilePictureUrl());
         return dto;
     }
 }

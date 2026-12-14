@@ -1,14 +1,36 @@
 import { useEffect, useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
-import { getGroup, getUsers, getErrorMessage } from '../api/api.js';
+import { useParams, Link, useNavigate } from 'react-router-dom';
+import {
+  getGroup,
+  deleteGroup,
+  getUsers,
+  getExpenses,
+  getSettlements,
+  getErrorMessage,
+  money,
+} from '../api/api.js';
 import MembersTab from '../components/MembersTab.jsx';
 import ExpensesTab from '../components/ExpensesTab.jsx';
 import BalancesTab from '../components/BalancesTab.jsx';
+import ActivityTab from '../components/ActivityTab.jsx';
 
-function GroupDetailPage() {
+function initials(name) {
+  if (!name) return '?';
+  return name
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map(p => p[0].toUpperCase())
+    .join('');
+}
+
+function GroupDetailPage({ currentUser }) {
   const { id } = useParams();
+  const navigate = useNavigate();
   const [group, setGroup] = useState(null);
   const [users, setUsers] = useState([]);
+  const [expenses, setExpenses] = useState([]);
+  const [settlements, setSettlements] = useState([]);
   const [tab, setTab] = useState('expenses');
   const [error, setError] = useState('');
 
@@ -18,14 +40,23 @@ function GroupDetailPage() {
       .catch(err => setError(getErrorMessage(err)));
   }
 
+  function loadActivity() {
+    getExpenses(id)
+      .then(data => setExpenses(data))
+      .catch(() => {});
+    getSettlements(id)
+      .then(data => setSettlements(data))
+      .catch(() => {});
+  }
+
   useEffect(() => {
     loadGroup();
+    loadActivity();
     getUsers()
       .then(data => setUsers(data))
       .catch(err => setError(getErrorMessage(err)));
   }, [id]);
 
-  // turns a user id into a name
   function userName(userId) {
     const user = users.find(u => u.id === userId);
     if (user) {
@@ -41,22 +72,72 @@ function GroupDetailPage() {
     return <p className="muted">Loading...</p>;
   }
 
+  const totalSpent = expenses.reduce((sum, e) => sum + Number(e.totalAmount || 0), 0);
+  const memberIds = group.memberIds || [];
+
+  function handleDeleteGroup() {
+    if (!window.confirm(`Delete group "${group.name}"?`)) {
+      return;
+    }
+    deleteGroup(group.id)
+      .then(() => navigate('/'))
+      .catch(err => setError(getErrorMessage(err)));
+  }
+
   return (
     <div>
       <Link to="/">&larr; All groups</Link>
-      <h2>{group.name}</h2>
-      <p className="muted">{group.description}</p>
 
-      <div className="tabs">
-        <button className={tab === 'expenses' ? 'tab active' : 'tab'} onClick={() => setTab('expenses')}>Expenses</button>
-        <button className={tab === 'balances' ? 'tab active' : 'tab'} onClick={() => setTab('balances')}>Balances</button>
-        <button className={tab === 'members' ? 'tab active' : 'tab'} onClick={() => setTab('members')}>Members</button>
+      <div className="card" style={{ marginTop: '10px' }}>
+        <div className="expense-head">
+          <div>
+            <h2 style={{ margin: '0 0 4px 0' }}>{group.name}</h2>
+            <p className="muted" style={{ margin: 0 }}>{group.description || 'Shared expenses group'}</p>
+          </div>
+          <div className="right" style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+            <div>
+              <div className="stat-label">Total Group Spend</div>
+              <div className="stat-value" style={{ fontSize: '20px' }}>{money(totalSpent)}</div>
+            </div>
+            <button className="small danger" onClick={handleDeleteGroup}>Delete group</button>
+          </div>
+        </div>
+        <div className="pill-list">
+          {memberIds.map(uid => (
+            <span key={uid} className="pill">
+              <span className="avatar">{initials(userName(uid))}</span>
+              {userName(uid)}
+            </span>
+          ))}
+        </div>
       </div>
 
-      {tab === 'expenses' && <ExpensesTab group={group} userName={userName} />}
-      {tab === 'balances' && <BalancesTab group={group} userName={userName} />}
+      <div className="tabs">
+        <button className={tab === 'expenses' ? 'tab active' : 'tab'} onClick={() => setTab('expenses')}>
+          Expenses ({expenses.length})
+        </button>
+        <button className={tab === 'balances' ? 'tab active' : 'tab'} onClick={() => setTab('balances')}>
+          Balances &amp; Settle Up
+        </button>
+        <button className={tab === 'activity' ? 'tab active' : 'tab'} onClick={() => setTab('activity')}>
+          Activity ({expenses.length + settlements.length})
+        </button>
+        <button className={tab === 'members' ? 'tab active' : 'tab'} onClick={() => setTab('members')}>
+          Members ({memberIds.length})
+        </button>
+      </div>
+
+      {tab === 'expenses' && (
+        <ExpensesTab group={group} currentUser={currentUser} userName={userName} onChanged={loadActivity} />
+      )}
+      {tab === 'balances' && (
+        <BalancesTab group={group} userName={userName} onChanged={loadActivity} />
+      )}
+      {tab === 'activity' && (
+        <ActivityTab expenses={expenses} settlements={settlements} userName={userName} money={money} />
+      )}
       {tab === 'members' && (
-        <MembersTab group={group} users={users} userName={userName} onChanged={loadGroup} />
+        <MembersTab group={group} currentUser={currentUser} users={users} userName={userName} onChanged={loadGroup} />
       )}
     </div>
   );

@@ -13,6 +13,7 @@ public class UserRequest {
     private String email;
 
     private String phone;
+    private String profilePictureUrl;
 
     public Long getId() {
         return id;
@@ -44,5 +45,13 @@ public class UserRequest {
 
     public void setPhone(String phone) {
         this.phone = phone;
+    }
+
+    public String getProfilePictureUrl() {
+        return profilePictureUrl;
+    }
+
+    public void setProfilePictureUrl(String profilePictureUrl) {
+        this.profilePictureUrl = profilePictureUrl;
     }
 }

@@ -8,8 +8,19 @@ import {
   getErrorMessage,
 } from '../api/api.js';
 
+function initials(name) {
+  if (!name) return '?';
+  return name
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map(p => p[0].toUpperCase())
+    .join('');
+}
+
 function UsersPage() {
   const [users, setUsers] = useState([]);
+  const [search, setSearch] = useState('');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -83,9 +94,19 @@ function UsersPage() {
       .catch(err => setError(getErrorMessage(err)));
   }
 
+  const filteredUsers = users.filter(u => {
+    const q = search.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      (u.name || '').toLowerCase().includes(q) ||
+      (u.email || '').toLowerCase().includes(q) ||
+      (u.phone || '').toLowerCase().includes(q)
+    );
+  });
+
   return (
     <div>
-      <h2>Users</h2>
+      <h2>Friends &amp; Users</h2>
 
       <form className="card form-row" onSubmit={handleSubmit}>
         <input
@@ -106,10 +127,21 @@ function UsersPage() {
           value={phone}
           onChange={e => setPhone(e.target.value)}
         />
-        <button type="submit">Add user</button>
+        <button type="submit">Add friend</button>
       </form>
 
       {error && <p className="error">{error}</p>}
+
+      {users.length > 0 && (
+        <div className="form-row">
+          <input
+            placeholder="Search by name, email, or phone..."
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+            style={{ width: '100%', maxWidth: '320px' }}
+          />
+        </div>
+      )}
 
       <table>
         <thead>
@@ -122,7 +154,7 @@ function UsersPage() {
           </tr>
         </thead>
         <tbody>
-          {users.map(user => (
+          {filteredUsers.map(user => (
             <tr key={user.id}>
               <td>{user.id}</td>
               <td>
@@ -132,7 +164,10 @@ function UsersPage() {
                     onChange={e => setEditForm({ ...editForm, name: e.target.value })}
                   />
                 ) : (
-                  user.name
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                    <span className="avatar">{initials(user.name)}</span>
+                    {user.name}
+                  </span>
                 )}
               </td>
               <td>
@@ -176,7 +211,7 @@ function UsersPage() {
           ))}
         </tbody>
       </table>
-      {users.length === 0 && <p className="muted">No users yet.</p>}
+      {filteredUsers.length === 0 && <p className="muted">No users found.</p>}
 
       {selectedUser && (
         <div className="detail-box">

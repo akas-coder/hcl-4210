@@ -10,6 +10,7 @@ import lombok.Getter;
 import lombok.Setter;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 
 @Getter
@@ -24,6 +25,10 @@ public class ExpenseRequest {
 
     @NotBlank(message = "Description is required")
     private String description;
+
+    private String category;
+    private String notes;
+    private LocalDate expenseDate;
 
     @NotNull(message = "Total amount is required")
     @DecimalMin(value = "0.01", message = "Total amount must be greater than 0")

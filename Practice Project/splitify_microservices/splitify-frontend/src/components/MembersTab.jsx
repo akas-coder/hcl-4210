@@ -1,45 +1,66 @@
 import { useEffect, useState } from 'react';
 import {
   getGroupMembers,
+  getBalances,
+  searchUsers,
   addMember,
   removeMember,
   isGroupMember,
+  createGroupInvite,
   getErrorMessage,
+  money,
 } from '../api/api.js';
 
-function MembersTab({ group, users, userName, onChanged }) {
+function initials(name) {
+  if (!name) return '?';
+  return name
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map(p => p[0].toUpperCase())
+    .join('');
+}
+
+function MembersTab({ group, currentUser, users, userName, onChanged }) {
   const [memberIds, setMemberIds] = useState(group.memberIds || []);
-  const [selectedUser, setSelectedUser] = useState('');
+  const [balances, setBalances] = useState([]);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState([]);
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteData, setInviteData] = useState(null);
+  const [copied, setCopied] = useState(false);
   const [checkUserId, setCheckUserId] = useState('');
   const [checkResult, setCheckResult] = useState(null);
+  const [success, setSuccess] = useState('');
   const [error, setError] = useState('');
 
-  useEffect(() => {
-    setMemberIds(group.memberIds || []);
+  function loadMemberDetails() {
     getGroupMembers(group.id)
       .then(ids => setMemberIds(ids))
       .catch(() => {});
+    getBalances(group.id)
+      .then(data => setBalances(data))
+      .catch(() => {});
+  }
+
+  useEffect(() => {
+    setMemberIds(group.memberIds || []);
+    loadMemberDetails();
   }, [group.id, group.memberIds]);
 
-  // only users who are not already in the group
-  const availableUsers = users.filter(user => !memberIds.includes(user.id));
+  useEffect(() => {
+    searchUsers(searchQuery)
+      .then(data => setSearchResults(data.filter(u => !memberIds.includes(u.id))))
+      .catch(() => {});
+  }, [searchQuery, memberIds]);
 
-  function handleAdd(e) {
-    e.preventDefault();
+  function handleAddUser(userId) {
     setError('');
-
-    let userId = selectedUser;
-    if (userId === '' && availableUsers.length > 0) {
-      userId = availableUsers[0].id;
-    }
-    if (userId === '') {
-      return;
-    }
-
+    setSuccess('');
     addMember(group.id, Number(userId))
       .then(() => {
-        setSelectedUser('');
-        setCheckResult(null);
+        setSuccess('Member added to group.');
+        setSearchQuery('');
         onChanged();
       })
       .catch(err => setError(getErrorMessage(err)));
@@ -47,10 +68,25 @@ function MembersTab({ group, users, userName, onChanged }) {
 
   function handleRemove(userId) {
     setError('');
+    setSuccess('');
     removeMember(group.id, userId)
       .then(() => {
-        setCheckResult(null);
+        setSuccess('Member removed from group.');
         onChanged();
+      })
+      .catch(err => setError(getErrorMessage(err)));
+  }
+
+  function handleCreateInvite(e) {
+    e.preventDefault();
+    setError('');
+    setSuccess('');
+    setCopied(false);
+    createGroupInvite(group.id, inviteEmail.trim(), currentUser ? currentUser.id : null)
+      .then(res => {
+        setInviteData(res);
+        setInviteEmail('');
+        setSuccess(`Invitation email & link created for ${res.email}.`);
       })
       .catch(err => setError(getErrorMessage(err)));
   }
@@ -62,43 +98,147 @@ function MembersTab({ group, users, userName, onChanged }) {
     if (targetId === '' && users.length > 0) {
       targetId = users[0].id;
     }
-    if (targetId === '') {
-      return;
-    }
+    if (targetId === '') return;
+
     isGroupMember(group.id, Number(targetId))
       .then(res => setCheckResult({ userId: Number(targetId), isMember: Boolean(res) }))
       .catch(err => setError(getErrorMessage(err)));
   }
 
+  const inviteUrl = inviteData ? `${window.location.origin}/invite/${inviteData.token}` : '';
+  const gmailUrl = inviteData
+    ? `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(
+        inviteData.email
+      )}&su=${encodeURIComponent(
+        `Join "${group.name}" on Splitify`
+      )}&body=${encodeURIComponent(
+        `Hi,\n\nYou've been invited to join the group "${group.name}" on Splitify to split expenses together.\n\nClick this link to join:\n${inviteUrl}\n`
+      )}`
+    : '';
+
+  function copyLink() {
+    if (!inviteUrl) return;
+    navigator.clipboard.writeText(inviteUrl).then(() => setCopied(true));
+  }
+
   return (
     <div>
-      <form className="card form-row" onSubmit={handleAdd}>
-        <select value={selectedUser} onChange={e => setSelectedUser(e.target.value)}>
-          {availableUsers.map(user => (
-            <option key={user.id} value={user.id}>{user.name}</option>
-          ))}
-        </select>
-        <button type="submit" disabled={availableUsers.length === 0}>Add member</button>
-      </form>
-      {availableUsers.length === 0 && <p className="muted">Everyone is already in this group.</p>}
+      {success && <p className="success">{success}</p>}
       {error && <p className="error">{error}</p>}
 
+      <div className="card">
+        <h3 style={{ marginTop: 0 }}>Add existing registered user</h3>
+        <div className="form-row">
+          <input
+            placeholder="Search registered users by name or email..."
+            value={searchQuery}
+            onChange={e => setSearchQuery(e.target.value)}
+            style={{ flex: 1, minWidth: '240px' }}
+          />
+        </div>
+        {searchResults.length === 0 ? (
+          <p className="muted" style={{ marginBottom: 0 }}>No matching non-member users found.</p>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+            {searchResults.slice(0, 6).map(u => (
+              <div key={u.id} className="debt-row" style={{ padding: '6px 0', borderBottom: '1px solid #edf1f5' }}>
+                <span>
+                  <strong>{u.name}</strong> <span className="muted">({u.email})</span>
+                </span>
+                <button type="button" className="small" onClick={() => handleAddUser(u.id)}>
+                  Add to group
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="card">
+        <h3 style={{ marginTop: 0 }}>Invite member by email / Gmail link</h3>
+        <form className="form-row" onSubmit={handleCreateInvite}>
+          <input
+            type="email"
+            placeholder="Friend's email (e.g. friend@gmail.com)"
+            value={inviteEmail}
+            onChange={e => setInviteEmail(e.target.value)}
+            required
+          />
+          <button type="submit">Send invite</button>
+        </form>
+        {inviteData && (
+          <div className="detail-box" style={{ marginBottom: 0 }}>
+            <p style={{ marginTop: 0 }}>
+              Invite created for <strong>{inviteData.email}</strong> (expires in 7 days):
+            </p>
+            <input
+              readOnly
+              value={inviteUrl}
+              style={{ width: '100%', marginBottom: '10px' }}
+              onClick={e => e.target.select()}
+            />
+            <div className="form-row" style={{ marginBottom: 0 }}>
+              <a href={gmailUrl} target="_blank" rel="noreferrer">
+                <button type="button">Open in Gmail</button>
+              </a>
+              <button type="button" className="secondary" onClick={copyLink}>
+                {copied ? 'Copied!' : 'Copy link'}
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <h3>Group members ({memberIds.length})</h3>
       <table>
         <thead>
           <tr>
             <th>Member</th>
-            <th></th>
+            <th>Email</th>
+            <th>Paid</th>
+            <th>Owed</th>
+            <th>Net Balance</th>
+            <th>Expenses</th>
+            <th className="right">Action</th>
           </tr>
         </thead>
         <tbody>
-          {memberIds.map(userId => (
-            <tr key={userId}>
-              <td>{userName(userId)}</td>
-              <td className="right">
-                <button className="small danger" onClick={() => handleRemove(userId)}>Remove</button>
-              </td>
-            </tr>
-          ))}
+          {memberIds.map(userId => {
+            const userObj = users.find(u => u.id === userId);
+            const bal = balances.find(b => b.userId === userId);
+            const net = Number(bal ? bal.netAmount : 0);
+            return (
+              <tr key={userId}>
+                <td>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                    {userObj && userObj.profilePictureUrl ? (
+                      <img
+                        src={userObj.profilePictureUrl}
+                        alt={userName(userId)}
+                        className="avatar"
+                        style={{ objectFit: 'cover' }}
+                      />
+                    ) : (
+                      <span className="avatar">{initials(userName(userId))}</span>
+                    )}
+                    {userName(userId)}
+                  </span>
+                </td>
+                <td className="muted">{userObj ? userObj.email : '—'}</td>
+                <td>{money(bal ? bal.totalPaid : 0)}</td>
+                <td>{money(bal ? bal.totalOwed : 0)}</td>
+                <td>
+                  <span className={net > 0 ? 'positive' : net < 0 ? 'negative' : 'muted'}>
+                    {net > 0 ? `+${money(net)}` : net < 0 ? `-${money(-net)}` : money(0)}
+                  </span>
+                </td>
+                <td>{bal ? bal.expenseCount : 0}</td>
+                <td className="right">
+                  <button className="small danger" onClick={() => handleRemove(userId)}>Remove</button>
+                </td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
 

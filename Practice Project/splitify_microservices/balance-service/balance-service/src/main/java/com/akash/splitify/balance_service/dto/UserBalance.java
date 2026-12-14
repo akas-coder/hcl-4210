@@ -15,4 +15,12 @@ public class UserBalance {
 
     private Long userId;
     private BigDecimal netAmount;
+    private BigDecimal totalPaid = BigDecimal.ZERO;
+    private BigDecimal totalOwed = BigDecimal.ZERO;
+    private int expenseCount = 0;
+
+    public UserBalance(Long userId, BigDecimal netAmount) {
+        this.userId = userId;
+        this.netAmount = netAmount;
+    }
 }

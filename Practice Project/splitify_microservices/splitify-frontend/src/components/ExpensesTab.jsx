@@ -3,23 +3,35 @@ import {
   getExpenses,
   getExpense,
   createExpense,
+  updateExpense,
   deleteExpense,
   getErrorMessage,
   money,
 } from '../api/api.js';
 
-function ExpensesTab({ group, userName }) {
+const CATEGORIES = ['General', 'Hotel', 'Food', 'Travel', 'Utilities', 'Shopping', 'Entertainment'];
+
+function ExpensesTab({ group, currentUser, userName, onChanged }) {
+  const memberIds = group.memberIds || [];
+  const defaultPayer =
+    currentUser && memberIds.includes(currentUser.id) ? String(currentUser.id) : '';
+  const today = new Date().toISOString().slice(0, 10);
+
   const [expenses, setExpenses] = useState([]);
   const [selectedExpense, setSelectedExpense] = useState(null);
+  const [editingId, setEditingId] = useState(null);
   const [description, setDescription] = useState('');
   const [totalAmount, setTotalAmount] = useState('');
-  const [paidBy, setPaidBy] = useState('');
+  const [paidBy, setPaidBy] = useState(defaultPayer);
+  const [category, setCategory] = useState('General');
+  const [expenseDate, setExpenseDate] = useState(today);
+  const [notes, setNotes] = useState('');
   const [splitType, setSplitType] = useState('EQUAL');
-  const [unchecked, setUnchecked] = useState([]);   // members NOT sharing this expense
-  const [values, setValues] = useState({});         // amount or percent per member
+  const [unchecked, setUnchecked] = useState([]);
+  const [values, setValues] = useState({});
+  const [success, setSuccess] = useState('');
   const [error, setError] = useState('');
-
-  const memberIds = group.memberIds || [];
+  const [saving, setSaving] = useState(false);
 
   function loadExpenses() {
     getExpenses(group.id)
@@ -30,7 +42,46 @@ function ExpensesTab({ group, userName }) {
   useEffect(() => {
     loadExpenses();
     setSelectedExpense(null);
+    resetForm();
   }, [group.id]);
+
+  function resetForm() {
+    setEditingId(null);
+    setDescription('');
+    setTotalAmount('');
+    setPaidBy(currentUser && memberIds.includes(currentUser.id) ? String(currentUser.id) : '');
+    setCategory('General');
+    setExpenseDate(today);
+    setNotes('');
+    setSplitType('EQUAL');
+    setUnchecked([]);
+    setValues({});
+  }
+
+  function startEdit(exp) {
+    setError('');
+    setSuccess('');
+    setEditingId(exp.id);
+    setDescription(exp.description || '');
+    setTotalAmount(String(exp.totalAmount || ''));
+    setPaidBy(String(exp.paidBy || ''));
+    setCategory(exp.category || 'General');
+    setExpenseDate(exp.expenseDate || today);
+    setNotes(exp.notes || '');
+    setSplitType(exp.splitType || 'EQUAL');
+
+    const included = (exp.splits || []).map(s => s.userId);
+    setUnchecked(memberIds.filter(uid => !included.includes(uid)));
+
+    const nextVals = {};
+    if (exp.splitType === 'EXACT') {
+      (exp.splits || []).forEach(s => {
+        nextVals[s.userId] = String(s.amount);
+      });
+    }
+    setValues(nextVals);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
 
   function isChecked(userId) {
     return !unchecked.includes(userId);
@@ -48,9 +99,58 @@ function ExpensesTab({ group, userName }) {
     setValues({ ...values, [userId]: text });
   }
 
+  const selectedIds = memberIds.filter(isChecked);
+  const numericTotal = Number(totalAmount) || 0;
+
+  function renderSplitPreview() {
+    if (selectedIds.length === 0) {
+      return <span className="negative">Select at least one participant.</span>;
+    }
+    if (splitType === 'EQUAL') {
+      const perPerson = numericTotal / selectedIds.length;
+      return (
+        <span>
+          Split equally between {selectedIds.length} member(s):{' '}
+          <strong>{money(perPerson)} / person</strong>
+        </span>
+      );
+    }
+    if (splitType === 'EXACT') {
+      const entered = selectedIds.reduce((sum, uid) => sum + (Number(values[uid]) || 0), 0);
+      const remaining = numericTotal - entered;
+      return (
+        <span>
+          Entered: <strong>{money(entered)}</strong> of {money(numericTotal)} &middot;{' '}
+          <strong className={Math.abs(remaining) < 0.01 ? 'positive' : 'negative'}>
+            Remaining: {money(remaining)}
+          </strong>
+        </span>
+      );
+    }
+    if (splitType === 'PERCENTAGE') {
+      const percentSum = selectedIds.reduce((sum, uid) => sum + (Number(values[uid]) || 0), 0);
+      return (
+        <span>
+          Total percentage:{' '}
+          <strong className={Math.abs(percentSum - 100) < 0.01 ? 'positive' : 'negative'}>
+            {percentSum.toFixed(2)}% / 100%
+          </strong>
+        </span>
+      );
+    }
+    const shareSum = selectedIds.reduce((sum, uid) => sum + (Number(values[uid]) || 0), 0);
+    return (
+      <span>
+        Total shares: <strong>{shareSum}</strong>
+        {shareSum > 0 && numericTotal > 0 ? ` (${money(numericTotal / shareSum)} / share)` : ''}
+      </span>
+    );
+  }
+
   function handleSubmit(e) {
     e.preventDefault();
     setError('');
+    setSuccess('');
 
     if (memberIds.length === 0) {
       setError('Add at least one member to the group first.');
@@ -63,14 +163,12 @@ function ExpensesTab({ group, userName }) {
     }
 
     const splits = [];
-    for (const userId of memberIds) {
-      if (isChecked(userId)) {
-        let value = null;
-        if (splitType !== 'EQUAL') {
-          value = Number(values[userId]);
-        }
-        splits.push({ userId: userId, value: value });
+    for (const userId of selectedIds) {
+      let value = null;
+      if (splitType !== 'EQUAL') {
+        value = Number(values[userId]);
       }
+      splits.push({ userId: userId, value: value });
     }
 
     if (splits.length === 0) {
@@ -78,21 +176,29 @@ function ExpensesTab({ group, userName }) {
       return;
     }
 
-    createExpense({
+    const payload = {
       groupId: group.id,
       paidBy: Number(payerId),
       description: description.trim(),
+      category,
+      expenseDate: expenseDate || today,
+      notes: notes.trim(),
       totalAmount: Number(totalAmount),
       splitType: splitType,
       splits: splits,
-    })
+    };
+
+    setSaving(true);
+    const request = editingId ? updateExpense(editingId, payload) : createExpense(payload);
+    request
       .then(() => {
-        setDescription('');
-        setTotalAmount('');
-        setValues({});
+        setSuccess(editingId ? 'Expense updated!' : 'Expense added & notifications sent!');
+        resetForm();
         loadExpenses();
+        if (onChanged) onChanged();
       })
-      .catch(err => setError(getErrorMessage(err)));
+      .catch(err => setError(getErrorMessage(err)))
+      .finally(() => setSaving(false));
   }
 
   function handleViewDetails(id) {
@@ -104,12 +210,15 @@ function ExpensesTab({ group, userName }) {
 
   function handleDelete(id) {
     setError('');
+    setSuccess('');
     deleteExpense(id)
       .then(() => {
+        setSuccess('Expense deleted.');
         if (selectedExpense && selectedExpense.id === id) {
           setSelectedExpense(null);
         }
         loadExpenses();
+        if (onChanged) onChanged();
       })
       .catch(err => setError(getErrorMessage(err)));
   }
@@ -117,9 +226,10 @@ function ExpensesTab({ group, userName }) {
   return (
     <div>
       <form className="card" onSubmit={handleSubmit}>
+        <h3 style={{ marginTop: 0 }}>{editingId ? `Edit Expense #${editingId}` : 'Add an expense'}</h3>
         <div className="form-row">
           <input
-            placeholder="Description (e.g. Dinner)"
+            placeholder="Description (e.g. Hotel, Dinner)"
             value={description}
             onChange={e => setDescription(e.target.value)}
             required
@@ -133,6 +243,16 @@ function ExpensesTab({ group, userName }) {
             onChange={e => setTotalAmount(e.target.value)}
             required
           />
+          <select value={category} onChange={e => setCategory(e.target.value)}>
+            {CATEGORIES.map(c => (
+              <option key={c} value={c}>{c}</option>
+            ))}
+          </select>
+          <input
+            type="date"
+            value={expenseDate}
+            onChange={e => setExpenseDate(e.target.value)}
+          />
         </div>
 
         <div className="form-row">
@@ -140,7 +260,9 @@ function ExpensesTab({ group, userName }) {
             Paid by{' '}
             <select value={paidBy} onChange={e => setPaidBy(e.target.value)}>
               {memberIds.map(userId => (
-                <option key={userId} value={userId}>{userName(userId)}</option>
+                <option key={userId} value={userId}>
+                  {userName(userId)}{currentUser && currentUser.id === userId ? ' (You)' : ''}
+                </option>
               ))}
             </select>
           </label>
@@ -150,22 +272,34 @@ function ExpensesTab({ group, userName }) {
               <option value="EQUAL">Equally</option>
               <option value="EXACT">By exact amounts</option>
               <option value="PERCENTAGE">By percentages</option>
+              <option value="SHARES">By shares</option>
             </select>
           </label>
         </div>
 
-        <p className="muted">Who shares this expense?</p>
+        <div className="form-row">
+          <input
+            placeholder="Optional notes..."
+            value={notes}
+            onChange={e => setNotes(e.target.value)}
+            style={{ width: '100%' }}
+          />
+        </div>
+
+        <p className="muted" style={{ marginBottom: '6px' }}>Who shares this expense?</p>
         {memberIds.map(userId => (
           <div key={userId} className="split-row">
             <label>
               <input type="checkbox" checked={isChecked(userId)} onChange={() => toggleMember(userId)} />{' '}
-              {userName(userId)}
+              {userName(userId)}{currentUser && currentUser.id === userId ? ' (You)' : ''}
             </label>
             {splitType !== 'EQUAL' && isChecked(userId) && (
               <input
                 type="number"
                 step="0.01"
-                placeholder={splitType === 'EXACT' ? 'Amount' : 'Percent'}
+                placeholder={
+                  splitType === 'EXACT' ? 'Amount' : splitType === 'PERCENTAGE' ? 'Percent' : 'Shares (e.g. 2)'
+                }
                 value={values[userId] || ''}
                 onChange={e => changeValue(userId, e.target.value)}
               />
@@ -173,9 +307,19 @@ function ExpensesTab({ group, userName }) {
           </div>
         ))}
 
-        <button type="submit" disabled={memberIds.length === 0}>Add expense</button>
+        <div className="split-preview">{renderSplitPreview()}</div>
+
+        <div className="form-row" style={{ marginBottom: 0 }}>
+          <button type="submit" disabled={memberIds.length === 0 || saving}>
+            {saving ? 'Saving...' : editingId ? 'Save changes' : 'Add expense'}
+          </button>
+          {editingId && (
+            <button type="button" className="secondary" onClick={resetForm}>Cancel edit</button>
+          )}
+        </div>
       </form>
 
+      {success && <p className="success">{success}</p>}
       {error && <p className="error">{error}</p>}
 
       {selectedExpense && (
@@ -187,11 +331,13 @@ function ExpensesTab({ group, userName }) {
           <p>
             <strong>Total:</strong> {money(selectedExpense.totalAmount)} &middot;{' '}
             <strong>Paid by:</strong> {userName(selectedExpense.paidBy)} &middot;{' '}
-            <strong>Type:</strong> {selectedExpense.splitType}
+            <strong>Category:</strong> {selectedExpense.category || 'General'} &middot;{' '}
+            <strong>Split:</strong> {selectedExpense.splitType}
           </p>
-          {selectedExpense.createdAt && (
-            <p className="muted">Created: {new Date(selectedExpense.createdAt).toLocaleString()}</p>
-          )}
+          {selectedExpense.notes && <p><strong>Notes:</strong> {selectedExpense.notes}</p>}
+          <p className="muted">
+            Date: {selectedExpense.expenseDate || (selectedExpense.createdAt ? new Date(selectedExpense.createdAt).toLocaleDateString() : '—')}
+          </p>
           <ul>
             {(selectedExpense.splits || []).map(split => (
               <li key={split.userId}>{userName(split.userId)}: {money(split.amount)}</li>
@@ -203,19 +349,27 @@ function ExpensesTab({ group, userName }) {
       {expenses.map(expense => (
         <div key={expense.id} className="card">
           <div className="expense-head">
-            <strong>{expense.description}</strong>
-            <span>{money(expense.totalAmount)}</span>
+            <div>
+              <strong>{expense.description}</strong>{' '}
+              <span className="badge badge-settlement">{expense.category || 'General'}</span>
+            </div>
+            <strong>{money(expense.totalAmount)}</strong>
           </div>
           <p className="muted">
-            Paid by {userName(expense.paidBy)} &middot; {expense.splitType}
+            Paid by <strong>{userName(expense.paidBy)}</strong> &middot; {expense.splitType}
+            {expense.expenseDate ? ` · ${expense.expenseDate}` : ''}
           </p>
+          {expense.notes && <p className="muted" style={{ fontSize: '13px' }}>{expense.notes}</p>}
           <ul>
             {(expense.splits || []).map(split => (
-              <li key={split.userId}>{userName(split.userId)} owes {money(split.amount)}</li>
+              <li key={split.userId}>
+                {userName(split.userId)} owes {money(split.amount)}
+              </li>
             ))}
           </ul>
-          <div className="form-row">
+          <div className="form-row" style={{ marginBottom: 0 }}>
             <button className="small secondary" onClick={() => handleViewDetails(expense.id)}>Details</button>
+            <button className="small" onClick={() => startEdit(expense)}>Edit</button>
             <button className="small danger" onClick={() => handleDelete(expense.id)}>Delete</button>
           </div>
         </div>

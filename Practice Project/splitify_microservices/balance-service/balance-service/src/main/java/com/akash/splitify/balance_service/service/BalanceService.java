@@ -12,8 +12,10 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 
 @Service
@@ -25,42 +27,35 @@ public class BalanceService {
     @Autowired
     private SettlementClient settlementClient;
 
-    // net balance of every person in the group
+    // net balance + paid/owed/expenseCount of every person in the group
     public List<UserBalance> getGroupBalances(Long groupId) {
-        Map<Long, BigDecimal> net = calculateNetBalances(groupId);
-
-        List<UserBalance> result = new ArrayList<>();
-        for (Map.Entry<Long, BigDecimal> entry : net.entrySet()) {
-            result.add(new UserBalance(entry.getKey(), entry.getValue()));
-        }
-        return result;
+        return new ArrayList<>(calculateDetailedBalances(groupId).values());
     }
 
     // net balance of one person
     public UserBalance getUserBalance(Long groupId, Long userId) {
-        Map<Long, BigDecimal> net = calculateNetBalances(groupId);
-
-        BigDecimal amount = net.get(userId);
-        if (amount == null) {
-            amount = BigDecimal.ZERO;
+        Map<Long, UserBalance> details = calculateDetailedBalances(groupId);
+        UserBalance balance = details.get(userId);
+        if (balance == null) {
+            return new UserBalance(userId, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, 0);
         }
-        return new UserBalance(userId, amount);
+        return balance;
     }
 
     // the fewest payments that settle the whole group
     public List<DebtResponse> getSimplifiedDebts(Long groupId) {
-        Map<Long, BigDecimal> net = calculateNetBalances(groupId);
+        Map<Long, UserBalance> details = calculateDetailedBalances(groupId);
 
         // creditors: others owe them | debtors: they owe others (stored as positive amounts)
         List<UserBalance> creditors = new ArrayList<>();
         List<UserBalance> debtors = new ArrayList<>();
 
-        for (Map.Entry<Long, BigDecimal> entry : net.entrySet()) {
-            int sign = entry.getValue().compareTo(BigDecimal.ZERO);
+        for (UserBalance entry : details.values()) {
+            int sign = entry.getNetAmount().compareTo(BigDecimal.ZERO);
             if (sign > 0) {
-                creditors.add(new UserBalance(entry.getKey(), entry.getValue()));
+                creditors.add(new UserBalance(entry.getUserId(), entry.getNetAmount()));
             } else if (sign < 0) {
-                debtors.add(new UserBalance(entry.getKey(), entry.getValue().negate()));
+                debtors.add(new UserBalance(entry.getUserId(), entry.getNetAmount().negate()));
             }
         }
 
@@ -70,9 +65,7 @@ public class BalanceService {
             UserBalance creditor = findLargest(creditors);
             UserBalance debtor = findLargest(debtors);
 
-            // the debtor pays the smaller of the two amounts
             BigDecimal amount = creditor.getNetAmount().min(debtor.getNetAmount());
-
             result.add(new DebtResponse(debtor.getUserId(), creditor.getUserId(), amount));
 
             creditor.setNetAmount(creditor.getNetAmount().subtract(amount));
@@ -88,37 +81,48 @@ public class BalanceService {
         return result;
     }
 
-    // asks expense-service and settlement-service, then adds everything up
-    private Map<Long, BigDecimal> calculateNetBalances(Long groupId) {
-        Map<Long, BigDecimal> net = new TreeMap<>();
+    private Map<Long, UserBalance> calculateDetailedBalances(Long groupId) {
+        Map<Long, UserBalance> map = new TreeMap<>();
 
         List<ExpenseResponse> expenses = expenseClient.getExpensesByGroup(groupId);
         for (ExpenseResponse expense : expenses) {
-            // the payer paid the whole amount
-            addToBalance(net, expense.getPaidBy(), expense.getTotalAmount());
+            Set<Long> participantsInExpense = new HashSet<>();
 
-            // every participant owes their share
-            for (SplitResponse split : expense.getSplits()) {
-                addToBalance(net, split.getUserId(), split.getAmount().negate());
+            UserBalance payer = getOrCreate(map, expense.getPaidBy());
+            payer.setTotalPaid(payer.getTotalPaid().add(expense.getTotalAmount()));
+            payer.setNetAmount(payer.getNetAmount().add(expense.getTotalAmount()));
+            participantsInExpense.add(expense.getPaidBy());
+
+            if (expense.getSplits() != null) {
+                for (SplitResponse split : expense.getSplits()) {
+                    UserBalance participant = getOrCreate(map, split.getUserId());
+                    participant.setTotalOwed(participant.getTotalOwed().add(split.getAmount()));
+                    participant.setNetAmount(participant.getNetAmount().subtract(split.getAmount()));
+                    participantsInExpense.add(split.getUserId());
+                }
+            }
+
+            for (Long uid : participantsInExpense) {
+                UserBalance ub = getOrCreate(map, uid);
+                ub.setExpenseCount(ub.getExpenseCount() + 1);
             }
         }
 
         List<SettlementResponse> settlements = settlementClient.getSettlementsByGroup(groupId);
         for (SettlementResponse settlement : settlements) {
-            // the payer owes less, the receiver is owed less
-            addToBalance(net, settlement.getPaidBy(), settlement.getAmount());
-            addToBalance(net, settlement.getPaidTo(), settlement.getAmount().negate());
+            UserBalance payer = getOrCreate(map, settlement.getPaidBy());
+            payer.setNetAmount(payer.getNetAmount().add(settlement.getAmount()));
+
+            UserBalance receiver = getOrCreate(map, settlement.getPaidTo());
+            receiver.setNetAmount(receiver.getNetAmount().subtract(settlement.getAmount()));
         }
 
-        return net;
+        return map;
     }
 
-    private void addToBalance(Map<Long, BigDecimal> net, Long userId, BigDecimal amount) {
-        BigDecimal current = net.get(userId);
-        if (current == null) {
-            current = BigDecimal.ZERO;
-        }
-        net.put(userId, current.add(amount));
+    private UserBalance getOrCreate(Map<Long, UserBalance> map, Long userId) {
+        return map.computeIfAbsent(userId,
+                id -> new UserBalance(id, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, 0));
     }
 
     private UserBalance findLargest(List<UserBalance> list) {

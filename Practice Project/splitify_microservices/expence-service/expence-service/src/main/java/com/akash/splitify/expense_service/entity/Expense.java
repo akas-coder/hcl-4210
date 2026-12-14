@@ -13,6 +13,7 @@ import lombok.Getter;
 import lombok.Setter;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 @Entity
@@ -27,7 +28,14 @@ public class Expense {
 
     private Long groupId;
     private Long paidBy;
+    private Long createdBy;
     private String description;
+    private String category;
+
+    @Column(length = 500)
+    private String notes;
+
+    private LocalDate expenseDate;
 
     @Column(precision = 12, scale = 2)
     private BigDecimal totalAmount;
@@ -36,4 +44,5 @@ public class Expense {
     private SplitType splitType;
 
     private LocalDateTime createdAt;
+    private LocalDateTime updatedAt;
 }

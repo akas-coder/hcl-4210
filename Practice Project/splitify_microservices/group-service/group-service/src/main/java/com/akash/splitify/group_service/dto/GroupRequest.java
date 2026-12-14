@@ -10,7 +10,6 @@ public class GroupRequest {
 
     private String description;
 
-    @NotNull(message = "createdBy is required")
     private Long createdBy;
 
     public String getName() {
