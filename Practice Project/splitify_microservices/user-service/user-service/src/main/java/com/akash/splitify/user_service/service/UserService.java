@@ -47,6 +47,12 @@ public class UserService {
 
     public UserRequest updateUser(Long id, UserRequest request) {
         User user = findUser(id);
+        if (request.getEmail() != null && !request.getEmail().equalsIgnoreCase(user.getEmail())) {
+            if (userRepository.existsByEmail(request.getEmail())) {
+                throw new RuntimeException("Email already registered");
+            }
+            user.setEmail(request.getEmail());
+        }
         user.setName(request.getName());
         user.setPhone(request.getPhone());
 
