@@ -38,6 +38,9 @@ function GroupDetailPage({ currentUser }) {
     getGroup(id)
       .then(data => setGroup(data))
       .catch(err => setError(getErrorMessage(err)));
+    getUsers()
+      .then(data => setUsers(data))
+      .catch(() => {});
   }
 
   function loadActivity() {

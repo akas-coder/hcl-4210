@@ -26,6 +26,7 @@ function MembersTab({ group, currentUser, users, userName, onChanged }) {
   const [balances, setBalances] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState([]);
+  const [selectedUserId, setSelectedUserId] = useState('');
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteData, setInviteData] = useState(null);
   const [copied, setCopied] = useState(false);
@@ -48,22 +49,45 @@ function MembersTab({ group, currentUser, users, userName, onChanged }) {
     loadMemberDetails();
   }, [group.id, group.memberIds]);
 
+  const localAvailable = users.filter(u => {
+    if (memberIds.includes(u.id)) return false;
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      (u.name || '').toLowerCase().includes(q) ||
+      (u.email || '').toLowerCase().includes(q)
+    );
+  });
+
   useEffect(() => {
-    searchUsers(searchQuery)
+    if (!searchQuery.trim()) {
+      setSearchResults(localAvailable);
+      return;
+    }
+    searchUsers(searchQuery.trim())
       .then(data => setSearchResults(data.filter(u => !memberIds.includes(u.id))))
-      .catch(() => {});
-  }, [searchQuery, memberIds]);
+      .catch(() => setSearchResults(localAvailable));
+  }, [searchQuery, memberIds, users]);
 
   function handleAddUser(userId) {
+    if (!userId) return;
     setError('');
     setSuccess('');
     addMember(group.id, Number(userId))
       .then(() => {
         setSuccess('Member added to group.');
         setSearchQuery('');
+        setSelectedUserId('');
         onChanged();
       })
       .catch(err => setError(getErrorMessage(err)));
+  }
+
+  function handleQuickAdd(e) {
+    e.preventDefault();
+    const targetId = selectedUserId || (localAvailable.length > 0 ? localAvailable[0].id : '');
+    if (!targetId) return;
+    handleAddUser(targetId);
   }
 
   function handleRemove(userId) {
@@ -121,13 +145,27 @@ function MembersTab({ group, currentUser, users, userName, onChanged }) {
     navigator.clipboard.writeText(inviteUrl).then(() => setCopied(true));
   }
 
+  const displayList = searchQuery.trim() ? searchResults : localAvailable;
+
   return (
     <div>
       {success && <p className="success">{success}</p>}
       {error && <p className="error">{error}</p>}
 
-      <div className="card">
-        <h3 style={{ marginTop: 0 }}>Add existing registered user</h3>
+      <div className="two-col-grid">
+        <div className="card" style={{ marginBottom: 0 }}>
+          <h3 style={{ marginTop: 0 }}>Add existing registered user</h3>
+        {localAvailable.length > 0 && (
+          <form className="form-row" onSubmit={handleQuickAdd}>
+            <select value={selectedUserId} onChange={e => setSelectedUserId(e.target.value)}>
+              {localAvailable.map(u => (
+                <option key={u.id} value={u.id}>{u.name} ({u.email})</option>
+              ))}
+            </select>
+            <button type="submit">Add member</button>
+          </form>
+        )}
+
         <div className="form-row">
           <input
             placeholder="Search registered users by name or email..."
@@ -136,11 +174,11 @@ function MembersTab({ group, currentUser, users, userName, onChanged }) {
             style={{ flex: 1, minWidth: '240px' }}
           />
         </div>
-        {searchResults.length === 0 ? (
+        {displayList.length === 0 ? (
           <p className="muted" style={{ marginBottom: 0 }}>No matching non-member users found.</p>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-            {searchResults.slice(0, 6).map(u => (
+            {displayList.slice(0, 6).map(u => (
               <div key={u.id} className="debt-row" style={{ padding: '6px 0', borderBottom: '1px solid #edf1f5' }}>
                 <span>
                   <strong>{u.name}</strong> <span className="muted">({u.email})</span>
@@ -154,8 +192,8 @@ function MembersTab({ group, currentUser, users, userName, onChanged }) {
         )}
       </div>
 
-      <div className="card">
-        <h3 style={{ marginTop: 0 }}>Invite member by email / Gmail link</h3>
+        <div className="card" style={{ marginBottom: 0 }}>
+          <h3 style={{ marginTop: 0 }}>Invite member by email / Gmail link</h3>
         <form className="form-row" onSubmit={handleCreateInvite}>
           <input
             type="email"
@@ -187,6 +225,7 @@ function MembersTab({ group, currentUser, users, userName, onChanged }) {
             </div>
           </div>
         )}
+        </div>
       </div>
 
       <h3>Group members ({memberIds.length})</h3>
