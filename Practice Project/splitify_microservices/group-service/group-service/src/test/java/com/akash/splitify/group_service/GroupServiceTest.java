@@ -121,4 +121,55 @@ class GroupServiceTest {
         assertThrows(RuntimeException.class, () -> groupService.removeMember(1L, 2L, 1L));
         verify(groupMemberRepository, never()).delete(any());
     }
+
+    @Test
+    void resendInviteUsesRequestedFrontendUrlAndNewDedupeKey() {
+        SplitGroup group = new SplitGroup();
+        group.setId(1L);
+        group.setName("Goa Trip");
+
+        GroupInvite invite = new GroupInvite();
+        invite.setToken("tok-123");
+        invite.setGroupId(1L);
+        invite.setEmail("rahul@example.com");
+        invite.setAccepted(false);
+        invite.setExpiresAt(LocalDateTime.now().minusDays(1));
+
+        UserResponse inviter = new UserResponse();
+        inviter.setId(1L);
+        inviter.setName("Akash");
+
+        when(groupRepository.findById(1L)).thenReturn(Optional.of(group));
+        when(groupMemberRepository.existsByGroupIdAndUserId(1L, 1L)).thenReturn(true);
+        when(groupInviteRepository.findByToken("tok-123")).thenReturn(Optional.of(invite));
+        when(groupInviteRepository.save(any(GroupInvite.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(userClient.getUserById(1L)).thenReturn(inviter);
+
+        var res = groupService.resendInvite(1L, "tok-123", "http://192.168.1.50:5173/", 1L);
+
+        assertEquals("tok-123", res.getToken());
+        assertTrue(res.getExpiresAt().isAfter(LocalDateTime.now().plusDays(6)));
+        verify(notificationClient).send(argThat(req ->
+                req.getEmailBody().contains("http://192.168.1.50:5173/invite/tok-123")
+                        && req.getDedupeKey().startsWith("INVITE-tok-123-RESEND-")
+        ));
+    }
+
+    @Test
+    void resendInviteRejectsAcceptedInvite() {
+        SplitGroup group = new SplitGroup();
+        group.setId(1L);
+
+        GroupInvite invite = new GroupInvite();
+        invite.setToken("tok-accepted");
+        invite.setGroupId(1L);
+        invite.setAccepted(true);
+
+        when(groupRepository.findById(1L)).thenReturn(Optional.of(group));
+        when(groupMemberRepository.existsByGroupIdAndUserId(1L, 1L)).thenReturn(true);
+        when(groupInviteRepository.findByToken("tok-accepted")).thenReturn(Optional.of(invite));
+
+        assertThrows(RuntimeException.class, () -> groupService.resendInvite(1L, "tok-accepted", null, 1L));
+        verify(notificationClient, never()).send(any());
+    }
 }

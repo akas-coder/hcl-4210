@@ -13,6 +13,8 @@ public interface GroupInviteRepository extends JpaRepository<GroupInvite, Long> 
 
     List<GroupInvite> findByGroupId(Long groupId);
 
+    List<GroupInvite> findByGroupIdAndAcceptedFalseOrderByCreatedAtDesc(Long groupId);
+
     boolean existsByGroupIdAndEmailIgnoreCaseAndAcceptedFalseAndExpiresAtAfter(
             Long groupId, String email, LocalDateTime now);
 }

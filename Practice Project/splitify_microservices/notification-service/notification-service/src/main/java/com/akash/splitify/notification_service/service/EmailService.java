@@ -1,6 +1,6 @@
 package com.akash.splitify.notification_service.service;
 
-import com.akash.splitify.notification_service.entity.Notification;
+// import com.akash.splitify.notification_service.entity.Notification;
 import com.akash.splitify.notification_service.repository.NotificationRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

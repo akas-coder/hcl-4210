@@ -11,6 +11,8 @@ public class InviteRequest {
 
     private Long invitedBy;
 
+    private String frontendUrl;
+
     public String getEmail() {
         return email;
     }
@@ -25,5 +27,13 @@ public class InviteRequest {
 
     public void setInvitedBy(Long invitedBy) {
         this.invitedBy = invitedBy;
+    }
+
+    public String getFrontendUrl() {
+        return frontendUrl;
+    }
+
+    public void setFrontendUrl(String frontendUrl) {
+        this.frontendUrl = frontendUrl;
     }
 }

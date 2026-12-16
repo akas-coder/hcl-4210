@@ -7,9 +7,24 @@ import {
   removeMember,
   isGroupMember,
   createGroupInvite,
+  getGroupInvites,
+  resendGroupInvite,
   getErrorMessage,
   money,
 } from '../api/api.js';
+
+const SHARE_BASE_URL_KEY = 'splitify_share_base_url';
+
+function getDefaultShareBaseUrl() {
+  const envUrl = (import.meta.env.VITE_PUBLIC_URL || '').trim().replace(/\/+$/, '');
+  if (envUrl) return envUrl;
+  const host = window.location.hostname;
+  const lanOrigin = typeof __LAN_ORIGIN__ !== 'undefined' ? __LAN_ORIGIN__ : '';
+  if ((host === 'localhost' || host === '127.0.0.1') && lanOrigin) {
+    return lanOrigin;
+  }
+  return window.location.origin;
+}
 
 function initials(name) {
   if (!name) return '?';
@@ -29,7 +44,13 @@ function MembersTab({ group, currentUser, users, userName, onChanged }) {
   const [selectedUserId, setSelectedUserId] = useState('');
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteData, setInviteData] = useState(null);
+  const [pendingInvites, setPendingInvites] = useState([]);
+  const [resendingToken, setResendingToken] = useState('');
+  const [shareBaseUrl, setShareBaseUrl] = useState(
+    () => localStorage.getItem(SHARE_BASE_URL_KEY) || getDefaultShareBaseUrl()
+  );
   const [copied, setCopied] = useState(false);
+  const [copiedToken, setCopiedToken] = useState('');
   const [checkUserId, setCheckUserId] = useState('');
   const [checkResult, setCheckResult] = useState(null);
   const [success, setSuccess] = useState('');
@@ -41,6 +62,9 @@ function MembersTab({ group, currentUser, users, userName, onChanged }) {
       .catch(() => {});
     getBalances(group.id)
       .then(data => setBalances(data))
+      .catch(() => {});
+    getGroupInvites(group.id)
+      .then(data => setPendingInvites(Array.isArray(data) ? data : []))
       .catch(() => {});
   }
 
@@ -101,18 +125,65 @@ function MembersTab({ group, currentUser, users, userName, onChanged }) {
       .catch(err => setError(getErrorMessage(err)));
   }
 
+  const defaultShareBaseUrl = getDefaultShareBaseUrl();
+  const normalizedShareBaseUrl = (shareBaseUrl || defaultShareBaseUrl).trim().replace(/\/+$/, '');
+
+  function handleShareBaseUrlChange(val) {
+    setShareBaseUrl(val);
+    if (val.trim()) {
+      localStorage.setItem(SHARE_BASE_URL_KEY, val.trim().replace(/\/+$/, ''));
+    } else {
+      localStorage.removeItem(SHARE_BASE_URL_KEY);
+    }
+  }
+
+  function resetShareBaseUrl() {
+    localStorage.removeItem(SHARE_BASE_URL_KEY);
+    setShareBaseUrl(defaultShareBaseUrl);
+  }
+
+  function buildInviteUrl(token) {
+    return `${normalizedShareBaseUrl}/invite/${token}`;
+  }
+
+  function buildGmailUrl(email, token) {
+    const url = buildInviteUrl(token);
+    return `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(
+      email
+    )}&su=${encodeURIComponent(
+      `Join "${group.name}" on Splitify`
+    )}&body=${encodeURIComponent(
+      `Hi,\n\nYou've been invited to join the group "${group.name}" on Splitify to split expenses together.\n\nClick this link to join:\n${url}\n`
+    )}`;
+  }
+
   function handleCreateInvite(e) {
     e.preventDefault();
     setError('');
     setSuccess('');
     setCopied(false);
-    createGroupInvite(group.id, inviteEmail.trim(), currentUser ? currentUser.id : null)
+    createGroupInvite(group.id, inviteEmail.trim(), currentUser ? currentUser.id : null, normalizedShareBaseUrl)
       .then(res => {
         setInviteData(res);
         setInviteEmail('');
         setSuccess(`Invitation email & link created for ${res.email}.`);
+        loadMemberDetails();
       })
       .catch(err => setError(getErrorMessage(err)));
+  }
+
+  function handleResendInvite(token) {
+    setError('');
+    setSuccess('');
+    setResendingToken(token);
+    resendGroupInvite(group.id, token, normalizedShareBaseUrl)
+      .then(res => {
+        setInviteData(res);
+        setSuccess(`Invitation email resent to ${res.email}.`);
+        loadMemberDetails();
+      })
+      .catch(err => setError(getErrorMessage(err)))
+      .finally(() => setResendingToken(''));
   }
 
   function handleCheckMembership(e) {
@@ -129,20 +200,19 @@ function MembersTab({ group, currentUser, users, userName, onChanged }) {
       .catch(err => setError(getErrorMessage(err)));
   }
 
-  const inviteUrl = inviteData ? `${window.location.origin}/invite/${inviteData.token}` : '';
-  const gmailUrl = inviteData
-    ? `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(
-        inviteData.email
-      )}&su=${encodeURIComponent(
-        `Join "${group.name}" on Splitify`
-      )}&body=${encodeURIComponent(
-        `Hi,\n\nYou've been invited to join the group "${group.name}" on Splitify to split expenses together.\n\nClick this link to join:\n${inviteUrl}\n`
-      )}`
-    : '';
+  const inviteUrl = inviteData ? buildInviteUrl(inviteData.token) : '';
+  const gmailUrl = inviteData ? buildGmailUrl(inviteData.email, inviteData.token) : '';
 
   function copyLink() {
     if (!inviteUrl) return;
     navigator.clipboard.writeText(inviteUrl).then(() => setCopied(true));
+  }
+
+  function copyTokenLink(token) {
+    navigator.clipboard.writeText(buildInviteUrl(token)).then(() => {
+      setCopiedToken(token);
+      setTimeout(() => setCopiedToken(''), 2000);
+    });
   }
 
   const displayList = searchQuery.trim() ? searchResults : localAvailable;
@@ -204,10 +274,27 @@ function MembersTab({ group, currentUser, users, userName, onChanged }) {
           />
           <button type="submit">Send invite</button>
         </form>
+        <div className="form-row" style={{ marginBottom: '10px', alignItems: 'center' }}>
+          <label className="muted" style={{ fontSize: '12px', minWidth: '130px' }}>
+            Shareable base URL:
+          </label>
+          <input
+            type="text"
+            value={shareBaseUrl}
+            onChange={e => handleShareBaseUrlChange(e.target.value)}
+            placeholder="http://192.168.x.x:5173"
+            style={{ flex: 1, fontSize: '13px' }}
+          />
+          {shareBaseUrl !== defaultShareBaseUrl && (
+            <button type="button" className="small secondary" onClick={resetShareBaseUrl}>
+              Reset
+            </button>
+          )}
+        </div>
         {inviteData && (
-          <div className="detail-box" style={{ marginBottom: 0 }}>
+          <div className="detail-box" style={{ marginBottom: '12px' }}>
             <p style={{ marginTop: 0 }}>
-              Invite created for <strong>{inviteData.email}</strong> (expires in 7 days):
+              Invite ready for <strong>{inviteData.email}</strong> (expires in 7 days):
             </p>
             <input
               readOnly
@@ -216,12 +303,65 @@ function MembersTab({ group, currentUser, users, userName, onChanged }) {
               onClick={e => e.target.select()}
             />
             <div className="form-row" style={{ marginBottom: 0 }}>
+              <button
+                type="button"
+                onClick={() => handleResendInvite(inviteData.token)}
+                disabled={resendingToken === inviteData.token}
+              >
+                {resendingToken === inviteData.token ? 'Resending...' : 'Resend email'}
+              </button>
               <a href={gmailUrl} target="_blank" rel="noreferrer">
-                <button type="button">Open in Gmail</button>
+                <button type="button" className="secondary">Open in Gmail</button>
               </a>
               <button type="button" className="secondary" onClick={copyLink}>
                 {copied ? 'Copied!' : 'Copy link'}
               </button>
+            </div>
+          </div>
+        )}
+        {pendingInvites.length > 0 && (
+          <div style={{ marginTop: '10px' }}>
+            <div className="muted" style={{ fontSize: '13px', marginBottom: '6px' }}>
+              Pending invitations ({pendingInvites.length})
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+              {pendingInvites.map(inv => {
+                const isExpired = inv.expiresAt && new Date(inv.expiresAt) < new Date();
+                return (
+                  <div
+                    key={inv.token}
+                    className="debt-row"
+                    style={{ padding: '6px 0', borderBottom: '1px solid #edf1f5', gap: '8px', flexWrap: 'wrap' }}
+                  >
+                    <span>
+                      <strong>{inv.email}</strong>{' '}
+                      <span className="muted" style={{ fontSize: '12px' }}>
+                        ({isExpired ? 'Expired' : 'Active'})
+                      </span>
+                    </span>
+                    <span style={{ display: 'flex', gap: '6px' }}>
+                      <button
+                        type="button"
+                        className="small"
+                        onClick={() => handleResendInvite(inv.token)}
+                        disabled={resendingToken === inv.token}
+                      >
+                        {resendingToken === inv.token ? 'Resending...' : 'Resend'}
+                      </button>
+                      <button
+                        type="button"
+                        className="small secondary"
+                        onClick={() => copyTokenLink(inv.token)}
+                      >
+                        {copiedToken === inv.token ? 'Copied!' : 'Copy link'}
+                      </button>
+                      <a href={buildGmailUrl(inv.email, inv.token)} target="_blank" rel="noreferrer">
+                        <button type="button" className="small secondary">Gmail</button>
+                      </a>
+                    </span>
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}

@@ -93,6 +93,23 @@ public class GroupController {
         return groupService.createInvite(id, request, currentUserId);
     }
 
+    @GetMapping("/{id}/invites")
+    public List<InviteResponse> listGroupInvites(
+            @PathVariable Long id,
+            @RequestHeader(value = "X-User-Id", required = false) Long currentUserId) {
+        return groupService.listGroupInvites(id, currentUserId);
+    }
+
+    @PostMapping("/{id}/invites/{token}/resend")
+    public InviteResponse resendInvite(
+            @PathVariable Long id,
+            @PathVariable String token,
+            @RequestBody(required = false) InviteRequest request,
+            @RequestHeader(value = "X-User-Id", required = false) Long currentUserId) {
+        String requestedFrontendUrl = request != null ? request.getFrontendUrl() : null;
+        return groupService.resendInvite(id, token, requestedFrontendUrl, currentUserId);
+    }
+
     @GetMapping("/invites/{token}")
     public InviteResponse getInvite(@PathVariable String token) {
         return groupService.getInvite(token);

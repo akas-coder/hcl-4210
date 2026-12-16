@@ -194,9 +194,50 @@ public class GroupService {
 
         GroupInvite saved = groupInviteRepository.save(invite);
 
-        String inviteLink = frontendUrl + "/invite/" + saved.getToken();
+        String baseFrontendUrl = resolveFrontendUrl(request.getFrontendUrl());
+        String inviteLink = baseFrontendUrl + "/invite/" + saved.getToken();
         String inviterName = inviter != null ? inviter.getName() : "A Splitify member";
-        sendInviteNotification(saved, group, inviterName, inviteLink);
+        sendInviteNotification(saved, group, inviterName, inviteLink, false);
+
+        return toInviteResponse(saved, group);
+    }
+
+    public List<InviteResponse> listGroupInvites(Long groupId, Long authenticatedUserId) {
+        SplitGroup group = findGroup(groupId);
+        ensureMember(groupId, authenticatedUserId);
+        List<GroupInvite> invites = groupInviteRepository.findByGroupIdAndAcceptedFalseOrderByCreatedAtDesc(groupId);
+        List<InviteResponse> responses = new ArrayList<>();
+        for (GroupInvite invite : invites) {
+            responses.add(toInviteResponse(invite, group));
+        }
+        return responses;
+    }
+
+    @Transactional
+    public InviteResponse resendInvite(Long groupId, String token, String requestedFrontendUrl, Long authenticatedUserId) {
+        SplitGroup group = findGroup(groupId);
+        ensureMember(groupId, authenticatedUserId);
+
+        GroupInvite invite = groupInviteRepository.findByToken(token)
+                .orElseThrow(() -> new ResourceNotFoundException("Invite not found"));
+        if (!groupId.equals(invite.getGroupId())) {
+            throw new RuntimeException("Invitation does not belong to this group");
+        }
+        if (invite.isAccepted()) {
+            throw new RuntimeException("This invitation has already been accepted");
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        invite.setExpiresAt(now.plusDays(7));
+        GroupInvite saved = groupInviteRepository.save(invite);
+
+        Long inviterId = authenticatedUserId != null ? authenticatedUserId : saved.getInvitedBy();
+        UserResponse inviter = inviterId != null ? safeGetUser(inviterId) : null;
+        String inviterName = inviter != null ? inviter.getName() : "A Splitify member";
+        String baseFrontendUrl = resolveFrontendUrl(requestedFrontendUrl);
+        String inviteLink = baseFrontendUrl + "/invite/" + saved.getToken();
+
+        sendInviteNotification(saved, group, inviterName, inviteLink, true);
 
         return toInviteResponse(saved, group);
     }
@@ -246,7 +287,20 @@ public class GroupService {
         }
     }
 
-    private void sendInviteNotification(GroupInvite invite, SplitGroup group, String inviterName, String inviteLink) {
+    private String resolveFrontendUrl(String requestedFrontendUrl) {
+        if (requestedFrontendUrl != null && !requestedFrontendUrl.isBlank()) {
+            String trimmed = requestedFrontendUrl.trim();
+            if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+                return trimmed.replaceAll("/+$", "");
+            }
+        }
+        if (frontendUrl != null && !frontendUrl.isBlank()) {
+            return frontendUrl.trim().replaceAll("/+$", "");
+        }
+        return "http://localhost:5173";
+    }
+
+    private void sendInviteNotification(GroupInvite invite, SplitGroup group, String inviterName, String inviteLink, boolean isResend) {
         try {
             SendNotificationRequest req = new SendNotificationRequest();
             req.setRecipientEmail(invite.getEmail());
@@ -262,7 +316,10 @@ public class GroupService {
             );
             req.setGroupId(group.getId());
             req.setSendEmail(true);
-            req.setDedupeKey("INVITE-" + invite.getToken());
+            String dedupeKey = isResend
+                    ? "INVITE-" + invite.getToken() + "-RESEND-" + System.currentTimeMillis()
+                    : "INVITE-" + invite.getToken();
+            req.setDedupeKey(dedupeKey);
             notificationClient.send(req);
         } catch (Exception ex) {
             log.warn("Failed to send invite notification for {}: {}", invite.getEmail(), ex.getMessage());

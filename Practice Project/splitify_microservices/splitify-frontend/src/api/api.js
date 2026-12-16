@@ -150,8 +150,16 @@ export function isGroupMember(groupId, userId) {
 }
 
 // ---------- group invites (group-service) ----------
-export function createGroupInvite(groupId, email, invitedBy) {
-  return client.post('/groups/' + groupId + '/invites', { email, invitedBy }).then(res => res.data);
+export function createGroupInvite(groupId, email, invitedBy, frontendUrl) {
+  return client.post('/groups/' + groupId + '/invites', { email, invitedBy, frontendUrl }).then(res => res.data);
+}
+
+export function getGroupInvites(groupId) {
+  return client.get('/groups/' + groupId + '/invites').then(res => res.data);
+}
+
+export function resendGroupInvite(groupId, token, frontendUrl) {
+  return client.post('/groups/' + groupId + '/invites/' + token + '/resend', { frontendUrl }).then(res => res.data);
 }
 
 export function getInvite(token) {
