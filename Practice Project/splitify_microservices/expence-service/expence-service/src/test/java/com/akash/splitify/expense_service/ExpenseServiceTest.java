@@ -149,6 +149,9 @@ class ExpenseServiceTest {
         req.setGroupId(10L);
         req.setPaidBy(1L);
         req.setDescription("Hotel");
+        req.setCategory("Travel");
+        req.setNotes("2 nights stay");
+        req.setFrontendUrl("http://192.168.1.50:5173/");
         req.setTotalAmount(new BigDecimal("3000.00"));
         req.setSplitType(SplitType.EQUAL);
         req.setSplits(List.of(split(1L, null), split(2L, null), split(3L, null)));
@@ -156,7 +159,13 @@ class ExpenseServiceTest {
         ExpenseResponse res = expenseService.createExpense(req, 1L);
         assertEquals(55L, res.getId());
         // Should notify Rahul (2) and Amit (3), NOT Akash (1)
-        verify(notificationClient, times(2)).send(any());
+        verify(notificationClient, times(2)).send(argThat(n ->
+                n.getEmailSubject().contains("Hotel")
+                        && n.getEmailBody().contains("Expense: Hotel")
+                        && n.getEmailBody().contains("Category: Travel")
+                        && n.getEmailBody().contains("Notes: 2 nights stay")
+                        && n.getEmailBody().contains("http://192.168.1.50:5173/groups/10")
+        ));
     }
 
     @Test

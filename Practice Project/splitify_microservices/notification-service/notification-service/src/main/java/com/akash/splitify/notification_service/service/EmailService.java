@@ -28,6 +28,9 @@ public class EmailService {
     @Value("${splitify.mail.from:no-reply@splitify.app}")
     private String fromAddress;
 
+    // Serialize SMTP calls so Gmail doesn't throttle simultaneous connections for multi-recipient expenses.
+    private final Object mailLock = new Object();
+
     @Async
     public void sendEmailAsync(Long notificationId, String to, String subject, String body) {
         if (to == null || to.isBlank()) {
@@ -38,7 +41,7 @@ public class EmailService {
             return;
         }
 
-        int maxAttempts = 2;
+        int maxAttempts = 3;
         for (int attempt = 1; attempt <= maxAttempts; attempt++) {
             try {
                 SimpleMailMessage msg = new SimpleMailMessage();
@@ -46,7 +49,9 @@ public class EmailService {
                 msg.setTo(to);
                 msg.setSubject(subject);
                 msg.setText(body);
-                mailSender.send(msg);
+                synchronized (mailLock) {
+                    mailSender.send(msg);
+                }
 
                 updateDeliveryStatus(notificationId, true, null);
                 log.info("Email sent to {} (notification #{})", to, notificationId);
@@ -57,7 +62,7 @@ public class EmailService {
                     updateDeliveryStatus(notificationId, false, ex.getMessage());
                 } else {
                     try {
-                        Thread.sleep(500L * attempt);
+                        Thread.sleep(1000L * attempt);
                     } catch (InterruptedException ie) {
                         Thread.currentThread().interrupt();
                         return;

@@ -1,5 +1,4 @@
 import axios from 'axios';
-
 const TOKEN_KEY = 'splitify_token';
 const USER_KEY = 'splitify_user';
 
@@ -179,12 +178,25 @@ export function getExpense(id) {
   return client.get('/expenses/' + id).then(res => res.data);
 }
 
+function getShareBaseUrl() {
+  const saved = (localStorage.getItem('splitify_share_base_url') || '').trim().replace(/\/+$/, '');
+  if (saved) return saved;
+  const envUrl = (import.meta.env.VITE_PUBLIC_URL || '').trim().replace(/\/+$/, '');
+  if (envUrl) return envUrl;
+  const host = window.location.hostname;
+  const lanOrigin = typeof __LAN_ORIGIN__ !== 'undefined' ? __LAN_ORIGIN__ : '';
+  if ((host === 'localhost' || host === '127.0.0.1') && lanOrigin) {
+    return lanOrigin;
+  }
+  return window.location.origin;
+}
+
 export function createExpense(expense) {
-  return client.post('/expenses', expense).then(res => res.data);
+  return client.post('/expenses', { ...expense, frontendUrl: expense.frontendUrl || getShareBaseUrl() }).then(res => res.data);
 }
 
 export function updateExpense(id, expense) {
-  return client.put('/expenses/' + id, expense).then(res => res.data);
+  return client.put('/expenses/' + id, { ...expense, frontendUrl: expense.frontendUrl || getShareBaseUrl() }).then(res => res.data);
 }
 
 export function deleteExpense(id) {

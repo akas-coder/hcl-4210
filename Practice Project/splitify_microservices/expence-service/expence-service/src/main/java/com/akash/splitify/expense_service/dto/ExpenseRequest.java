@@ -40,4 +40,6 @@ public class ExpenseRequest {
     @NotEmpty(message = "At least one participant is required")
     @Valid
     private List<SplitRequest> splits;
+
+    private String frontendUrl;
 }

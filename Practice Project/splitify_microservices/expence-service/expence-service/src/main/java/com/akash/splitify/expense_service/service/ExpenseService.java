@@ -83,7 +83,7 @@ public class ExpenseService {
         Expense saved = expenseRepository.save(expense);
 
         List<ExpenseSplit> savedSplits = saveSplits(saved.getId(), request.getSplits(), amounts);
-        notifyParticipants(saved, savedSplits, creatorId, "EXPENSE_ADDED", "added");
+        notifyParticipants(saved, savedSplits, creatorId, "EXPENSE_ADDED", "added", resolveFrontendUrl(request.getFrontendUrl()));
 
         return toResponse(saved, savedSplits);
     }
@@ -127,7 +127,7 @@ public class ExpenseService {
 
         List<ExpenseSplit> savedSplits = saveSplits(saved.getId(), request.getSplits(), amounts);
         Long actorId = authenticatedUserId != null ? authenticatedUserId : request.getPaidBy();
-        notifyParticipants(saved, savedSplits, actorId, "EXPENSE_UPDATED", "updated");
+        notifyParticipants(saved, savedSplits, actorId, "EXPENSE_UPDATED", "updated", resolveFrontendUrl(request.getFrontendUrl()));
 
         return toResponse(saved, savedSplits);
     }
@@ -170,7 +170,7 @@ public class ExpenseService {
         }
         List<ExpenseSplit> splits = expenseSplitRepository.findByExpenseId(id);
         Long actorId = authenticatedUserId != null ? authenticatedUserId : expense.getPaidBy();
-        notifyParticipants(expense, splits, actorId, "EXPENSE_DELETED", "deleted");
+        notifyParticipants(expense, splits, actorId, "EXPENSE_DELETED", "deleted", resolveFrontendUrl(null));
 
         expenseSplitRepository.deleteAll(splits);
         expenseRepository.delete(expense);
@@ -278,7 +278,20 @@ public class ExpenseService {
         }
     }
 
-    private void notifyParticipants(Expense expense, List<ExpenseSplit> splits, Long actorId, String type, String verb) {
+    private String resolveFrontendUrl(String requestedFrontendUrl) {
+        if (requestedFrontendUrl != null && !requestedFrontendUrl.isBlank()) {
+            String trimmed = requestedFrontendUrl.trim();
+            if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+                return trimmed.replaceAll("/+$", "");
+            }
+        }
+        if (frontendUrl != null && !frontendUrl.isBlank()) {
+            return frontendUrl.trim().replaceAll("/+$", "");
+        }
+        return "http://localhost:5173";
+    }
+
+    private void notifyParticipants(Expense expense, List<ExpenseSplit> splits, Long actorId, String type, String verb, String resolvedFrontendUrl) {
         try {
             GroupDto group = safeGetGroup(expense.getGroupId());
             String groupName = group != null && group.getName() != null ? group.getName() : "Group #" + expense.getGroupId();
@@ -286,38 +299,55 @@ public class ExpenseService {
             UserDto actor = safeGetUser(actorId);
             String payerName = payer != null ? payer.getName() : "User #" + expense.getPaidBy();
             String actorName = actor != null ? actor.getName() : payerName;
-            String link = frontendUrl + "/groups/" + expense.getGroupId();
+            String link = resolvedFrontendUrl + "/groups/" + expense.getGroupId();
+
+            StringBuilder details = new StringBuilder();
+            details.append("Expense: ").append(expense.getDescription()).append("\n");
+            if (expense.getCategory() != null && !expense.getCategory().isBlank()) {
+                details.append("Category: ").append(expense.getCategory()).append("\n");
+            }
+            if (expense.getNotes() != null && !expense.getNotes().isBlank()) {
+                details.append("Notes: ").append(expense.getNotes()).append("\n");
+            }
+            details.append("Total Amount: ₹").append(expense.getTotalAmount()).append("\n");
+            details.append("Paid By: ").append(payerName).append("\n");
 
             for (ExpenseSplit split : splits) {
                 if (split.getUserId().equals(actorId)) {
                     continue;
                 }
-                UserDto recipient = safeGetUser(split.getUserId());
-                if (recipient == null) continue;
+                try {
+                    UserDto recipient = safeGetUser(split.getUserId());
+                    if (recipient == null) {
+                        log.warn("Skipping notification for userId {} on expense {}: user lookup failed", split.getUserId(), expense.getId());
+                        continue;
+                    }
 
-                SendNotificationRequest req = new SendNotificationRequest();
-                req.setUserId(recipient.getId());
-                req.setRecipientEmail(recipient.getEmail());
-                req.setType(type);
-                req.setTitle("Expense " + verb + " in " + groupName + ": " + expense.getDescription());
-                req.setMessage(actorName + " " + verb + " \"" + expense.getDescription() + "\" (₹"
-                        + expense.getTotalAmount() + "). Paid by " + payerName + ". Your share: ₹" + split.getAmount() + ".");
-                req.setEmailSubject("Expense " + verb + " – " + groupName);
-                req.setEmailBody(
-                        "Hello " + recipient.getName() + ",\n\n" +
-                        actorName + " " + verb + " an expense in your group " + groupName + ".\n\n" +
-                        "Expense: " + expense.getDescription() + "\n" +
-                        "Total Amount: ₹" + expense.getTotalAmount() + "\n" +
-                        "Paid By: " + payerName + "\n" +
-                        "Your Share: ₹" + split.getAmount() + "\n" +
-                        "Date: " + expense.getExpenseDate() + "\n\n" +
-                        "View in Splitify: " + link
-                );
-                req.setGroupId(expense.getGroupId());
-                req.setExpenseId(expense.getId());
-                req.setSendEmail(true);
-                req.setDedupeKey(type + "-" + expense.getId() + "-" + recipient.getId() + "-" + expense.getUpdatedAt());
-                notificationClient.send(req);
+                    SendNotificationRequest req = new SendNotificationRequest();
+                    req.setUserId(recipient.getId());
+                    req.setRecipientEmail(recipient.getEmail());
+                    req.setType(type);
+                    req.setTitle("Expense " + verb + " in " + groupName + ": " + expense.getDescription());
+                    req.setMessage(actorName + " " + verb + " \"" + expense.getDescription() + "\" (₹"
+                            + expense.getTotalAmount() + "). Paid by " + payerName + ". Your share: ₹" + split.getAmount() + ".");
+                    req.setEmailSubject("Expense " + verb + " – " + groupName + ": " + expense.getDescription());
+                    req.setEmailBody(
+                            "Hello " + recipient.getName() + ",\n\n" +
+                            actorName + " " + verb + " an expense in your group " + groupName + ".\n\n" +
+                            details +
+                            "Your Share: ₹" + split.getAmount() + "\n" +
+                            "Date: " + expense.getExpenseDate() + "\n\n" +
+                            "View in Splitify: " + link
+                    );
+                    req.setGroupId(expense.getGroupId());
+                    req.setExpenseId(expense.getId());
+                    req.setSendEmail(true);
+                    req.setDedupeKey(type + "-" + expense.getId() + "-" + recipient.getId() + "-" + expense.getUpdatedAt());
+                    notificationClient.send(req);
+                } catch (Exception ex) {
+                    log.warn("Failed to send expense notification for expense {} to user {}: {}",
+                            expense.getId(), split.getUserId(), ex.getMessage());
+                }
             }
         } catch (Exception ex) {
             log.warn("Failed to send expense notifications for expense {}: {}", expense.getId(), ex.getMessage());
