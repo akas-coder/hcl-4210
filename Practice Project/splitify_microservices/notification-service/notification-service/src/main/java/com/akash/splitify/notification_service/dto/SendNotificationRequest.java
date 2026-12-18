@@ -1,7 +1,5 @@
-package com.akash.splitify.notification_service.dto;
-
+ package com.akash.splitify.notification_service.dto;
 import jakarta.validation.constraints.NotBlank;
-
 public class SendNotificationRequest {
 
     private Long userId;

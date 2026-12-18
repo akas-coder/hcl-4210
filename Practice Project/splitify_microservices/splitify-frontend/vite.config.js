@@ -28,20 +28,22 @@ function getLanIp() {
   return preferred ? preferred.address : null;
 }
 
-const lanIp = getLanIp();
 const port = 5173;
 
 // In development, requests starting with /api are forwarded to the api-gateway.
-export default defineConfig({
-  plugins: [react()],
-  define: {
-    __LAN_ORIGIN__: JSON.stringify(lanIp ? `http://${lanIp}:${port}` : ''),
-  },
-  server: {
-    host: true,
-    port,
-    proxy: {
-      '/api': 'http://localhost:8080',
+export default defineConfig(({ command }) => {
+  const lanIp = command === 'serve' ? getLanIp() : null;
+  return {
+    plugins: [react()],
+    define: {
+      __LAN_ORIGIN__: JSON.stringify(lanIp ? `http://${lanIp}:${port}` : ''),
     },
-  },
+    server: {
+      host: true,
+      port,
+      proxy: {
+        '/api': 'http://localhost:8080',
+      },
+    },
+  };
 });

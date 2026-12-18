@@ -141,12 +141,9 @@ services:
       SPRING_DATASOURCE_USERNAME: ${MYSQL_USERNAME:-root}
       SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD:-1234}
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://service-registry:8761/eureka/
-      MAIL_ENABLED: ${MAIL_ENABLED:-false}
+      MAIL_ENABLED: ${MAIL_ENABLED:-true}
       MAIL_HOST: ${MAIL_HOST:-smtp.gmail.com}
       MAIL_PORT: ${MAIL_PORT:-587}
-      MAIL_USERNAME: ${MAIL_USERNAME:-}
-      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
-      MAIL_FROM: ${MAIL_FROM:-no-reply@splitify.app}
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
     ports:
       - "8086:8086"
@@ -169,13 +166,16 @@ services:
   splitify-frontend:
     build:
       context: ./splitify-frontend
+      args:
+        VITE_API_BASE_URL: /api
+        VITE_PUBLIC_URL: ${VITE_PUBLIC_URL:-}
     image: splitify/frontend:latest
     container_name: splitify-frontend
     restart: unless-stopped
     depends_on:
       - api-gateway
     ports:
-      - "3000:80"
+      - "${FRONTEND_PORT:-3000}:80"
 
 volumes:
   mysql_data:
