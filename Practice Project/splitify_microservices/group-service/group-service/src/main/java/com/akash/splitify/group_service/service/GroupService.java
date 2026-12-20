@@ -1,4 +1,4 @@
-package com.akash.splitify.group_service.service;
+ package com.akash.splitify.group_service.service;
 
 import com.akash.splitify.group_service.client.BalanceClient;
 import com.akash.splitify.group_service.client.NotificationClient;
@@ -365,7 +365,7 @@ public class GroupService {
         response.setExpiresAt(invite.getExpiresAt());
         return response;
     }
-
+//Service layer
     private SplitGroup findGroup(Long id) {
         SplitGroup group = groupRepository.findById(id).orElse(null);
         if (group == null) {
