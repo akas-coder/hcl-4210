@@ -33,5 +33,9 @@ public class Settlement {
     @Column(precision = 12, scale = 2)
     private BigDecimal amount;
 
+    private String paymentMethod;
+    private String razorpayOrderId;
+    private String razorpayPaymentId;
+
     private LocalDateTime createdAt;
 }

@@ -6,6 +6,8 @@ import {
   getSettlements,
   getSettlement,
   createSettlement,
+  createRazorpayOrder,
+  verifyRazorpaySettlement,
   sendPaymentReminder,
   getErrorMessage,
   money,
@@ -21,6 +23,7 @@ function BalancesTab({ group, userName, onChanged }) {
   const [paidBy, setPaidBy] = useState('');
   const [paidTo, setPaidTo] = useState('');
   const [amount, setAmount] = useState('');
+  const [payingKey, setPayingKey] = useState('');
   const [success, setSuccess] = useState('');
   const [error, setError] = useState('');
 
@@ -68,6 +71,73 @@ function BalancesTab({ group, userName, onChanged }) {
     sendPaymentReminder(group.id, debt.fromUserId, debt.amount)
       .then(() => setSuccess(`Payment reminder sent to ${userName(debt.fromUserId)}!`))
       .catch(err => setError(getErrorMessage(err)));
+  }
+
+  function handleRazorpaySettle(debt, index) {
+    setError('');
+    setSuccess('');
+    if (!window.Razorpay) {
+      setError('Razorpay checkout script failed to load. Check your internet connection and refresh.');
+      return;
+    }
+
+    const rowKey = `${debt.fromUserId}-${debt.toUserId}-${index}`;
+    setPayingKey(rowKey);
+
+    createRazorpayOrder({
+      groupId: group.id,
+      paidBy: debt.fromUserId,
+      paidTo: debt.toUserId,
+      amount: debt.amount,
+    })
+      .then(order => {
+        const options = {
+          key: order.keyId,
+          amount: order.amountInPaise,
+          currency: order.currency || 'INR',
+          name: 'Splitify',
+          description: `Settle up in ${order.groupName || group.name}`,
+          order_id: order.orderId,
+          handler: function (response) {
+            verifyRazorpaySettlement({
+              groupId: group.id,
+              paidBy: debt.fromUserId,
+              paidTo: debt.toUserId,
+              amount: debt.amount,
+              razorpayOrderId: response.razorpay_order_id,
+              razorpayPaymentId: response.razorpay_payment_id,
+              razorpaySignature: response.razorpay_signature,
+            })
+              .then(() => {
+                setSuccess('Payment successful via Razorpay! Settlement recorded.');
+                loadAll();
+                if (onChanged) onChanged();
+              })
+              .catch(err => setError(getErrorMessage(err)))
+              .finally(() => setPayingKey(''));
+          },
+          modal: {
+            ondismiss: function () {
+              setPayingKey('');
+            },
+          },
+          theme: {
+            color: '#1cc29f',
+          },
+        };
+
+        const rzp = new window.Razorpay(options);
+        rzp.on('payment.failed', function (resp) {
+          const msg = resp && resp.error && resp.error.description ? resp.error.description : 'Razorpay payment failed';
+          setError(msg);
+          setPayingKey('');
+        });
+        rzp.open();
+      })
+      .catch(err => {
+        setError(getErrorMessage(err));
+        setPayingKey('');
+      });
   }
 
   function handleManualSettlement(e) {
@@ -139,7 +209,14 @@ function BalancesTab({ group, userName, onChanged }) {
           </span>
           <div style={{ display: 'flex', gap: '6px' }}>
             <button className="small secondary" onClick={() => handleRemind(debt)}>Remind</button>
-            <button className="small" onClick={() => handleSettle(debt)}>Settle</button>
+            <button
+              className="small"
+              onClick={() => handleRazorpaySettle(debt, index)}
+              disabled={payingKey === `${debt.fromUserId}-${debt.toUserId}-${index}`}
+            >
+              {payingKey === `${debt.fromUserId}-${debt.toUserId}-${index}` ? 'Opening...' : 'Pay via Razorpay'}
+            </button>
+            <button className="small secondary" onClick={() => handleSettle(debt)}>Settle</button>
           </div>
         </div>
       ))}
@@ -215,7 +292,10 @@ function BalancesTab({ group, userName, onChanged }) {
       <ul>
         {settlements.map(settlement => (
           <li key={settlement.id} style={{ marginBottom: '6px' }}>
-            {userName(settlement.paidBy)} paid {userName(settlement.paidTo)} {money(settlement.amount)}{' '}
+            {userName(settlement.paidBy)} paid {userName(settlement.paidTo)} {money(settlement.amount)}
+            {settlement.paymentMethod === 'RAZORPAY' && (
+              <span className="muted" style={{ fontSize: '12px' }}> (Razorpay)</span>
+            )}{' '}
             <button className="small secondary" onClick={() => handleViewSettlement(settlement.id)}>Details</button>
           </li>
         ))}
@@ -233,6 +313,12 @@ function BalancesTab({ group, userName, onChanged }) {
             <strong>To:</strong> {userName(selectedSettlement.paidTo)}
           </p>
           <p><strong>Amount:</strong> {money(selectedSettlement.amount)}</p>
+          {selectedSettlement.paymentMethod && (
+            <p><strong>Method:</strong> {selectedSettlement.paymentMethod}</p>
+          )}
+          {selectedSettlement.razorpayPaymentId && (
+            <p><strong>Razorpay Payment ID:</strong> {selectedSettlement.razorpayPaymentId}</p>
+          )}
           {selectedSettlement.createdAt && (
             <p className="muted">Recorded: {new Date(selectedSettlement.createdAt).toLocaleString()}</p>
           )}

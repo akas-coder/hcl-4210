@@ -1,5 +1,8 @@
 package com.akash.splitify.settlement_service.controller;
 
+import com.akash.splitify.settlement_service.dto.RazorpayOrderRequest;
+import com.akash.splitify.settlement_service.dto.RazorpayOrderResponse;
+import com.akash.splitify.settlement_service.dto.RazorpayVerifyRequest;
 import com.akash.splitify.settlement_service.dto.ReminderRequest;
 import com.akash.splitify.settlement_service.dto.SettlementRequest;
 import com.akash.splitify.settlement_service.dto.SettlementResponse;
@@ -52,5 +55,19 @@ public class SettlementController {
             @RequestHeader(value = "X-User-Id", required = false) Long currentUserId) {
         settlementService.sendPaymentReminder(request, currentUserId);
         return Map.of("status", "Reminder sent");
+    }
+
+    @PostMapping("/razorpay/order")
+    public RazorpayOrderResponse createRazorpayOrder(
+            @Valid @RequestBody RazorpayOrderRequest request,
+            @RequestHeader(value = "X-User-Id", required = false) Long currentUserId) {
+        return settlementService.createRazorpayOrder(request, currentUserId);
+    }
+
+    @PostMapping("/razorpay/verify")
+    public SettlementResponse verifyRazorpayPayment(
+            @Valid @RequestBody RazorpayVerifyRequest request,
+            @RequestHeader(value = "X-User-Id", required = false) Long currentUserId) {
+        return settlementService.verifyAndRecordRazorpaySettlement(request, currentUserId);
     }
 }

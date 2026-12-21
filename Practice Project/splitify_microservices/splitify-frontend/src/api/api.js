@@ -216,6 +216,14 @@ export function createSettlement(settlement) {
   return client.post('/settlements', settlement).then(res => res.data);
 }
 
+export function createRazorpayOrder(data) {
+  return client.post('/settlements/razorpay/order', data).then(res => res.data);
+}
+
+export function verifyRazorpaySettlement(data) {
+  return client.post('/settlements/razorpay/verify', data).then(res => res.data);
+}
+
 export function sendPaymentReminder(groupId, toUserId, amount) {
   return client.post('/settlements/remind', { groupId, toUserId, amount }).then(res => res.data);
 }
