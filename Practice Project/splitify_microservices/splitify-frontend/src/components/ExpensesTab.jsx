@@ -335,6 +335,12 @@ function ExpensesTab({ group, currentUser, userName, onChanged }) {
             <strong>Split:</strong> {selectedExpense.splitType}
           </p>
           {selectedExpense.notes && <p><strong>Notes:</strong> {selectedExpense.notes}</p>}
+          {selectedExpense.deleted && (
+            <p className="error" style={{ marginBottom: '8px' }}>
+              Deleted by <strong>{userName(selectedExpense.deletedBy || selectedExpense.paidBy)}</strong>
+              {selectedExpense.deletedAt ? ` on ${new Date(selectedExpense.deletedAt).toLocaleString()}` : ''}
+            </p>
+          )}
           <p className="muted">
             Date: {selectedExpense.expenseDate || (selectedExpense.createdAt ? new Date(selectedExpense.createdAt).toLocaleDateString() : '—')}
           </p>
@@ -347,14 +353,35 @@ function ExpensesTab({ group, currentUser, userName, onChanged }) {
       )}
 
       {expenses.map(expense => (
-        <div key={expense.id} className="card">
+        <div
+          key={expense.id}
+          className="card"
+          style={expense.deleted ? { opacity: 0.78, borderLeft: '4px solid #e11d48' } : undefined}
+        >
           <div className="expense-head">
             <div>
-              <strong>{expense.description}</strong>{' '}
+              <strong style={expense.deleted ? { textDecoration: 'line-through' } : undefined}>
+                {expense.description}
+              </strong>{' '}
               <span className="badge badge-settlement">{expense.category || 'General'}</span>
+              {expense.deleted && (
+                <>
+                  {' '}
+                  <span className="badge badge-expense">Deleted</span>
+                </>
+              )}
             </div>
-            <strong>{money(expense.totalAmount)}</strong>
+            <strong style={expense.deleted ? { textDecoration: 'line-through', color: '#888' } : undefined}>
+              {money(expense.totalAmount)}
+            </strong>
           </div>
+          {expense.deleted && (
+            <p style={{ color: '#be123c', fontSize: '13px', margin: '4px 0' }}>
+              <strong>{userName(expense.deletedBy || expense.paidBy)}</strong> deleted this expense of{' '}
+              <strong>{money(expense.totalAmount)}</strong>
+              {expense.deletedAt ? ` on ${new Date(expense.deletedAt).toLocaleString()}` : ''}
+            </p>
+          )}
           <p className="muted">
             Paid by <strong>{userName(expense.paidBy)}</strong> &middot; {expense.splitType}
             {expense.expenseDate ? ` · ${expense.expenseDate}` : ''}
@@ -369,8 +396,12 @@ function ExpensesTab({ group, currentUser, userName, onChanged }) {
           </ul>
           <div className="form-row" style={{ marginBottom: 0 }}>
             <button className="small secondary" onClick={() => handleViewDetails(expense.id)}>Details</button>
-            <button className="small" onClick={() => startEdit(expense)}>Edit</button>
-            <button className="small danger" onClick={() => handleDelete(expense.id)}>Delete</button>
+            {!expense.deleted && (
+              <>
+                <button className="small" onClick={() => startEdit(expense)}>Edit</button>
+                <button className="small danger" onClick={() => handleDelete(expense.id)}>Delete</button>
+              </>
+            )}
           </div>
         </div>
       ))}

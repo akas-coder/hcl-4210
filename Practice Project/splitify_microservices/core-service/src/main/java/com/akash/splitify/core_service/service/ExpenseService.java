@@ -94,6 +94,9 @@ public class ExpenseService {
     @Transactional
     public ExpenseResponse updateExpense(Long id, ExpenseRequest request, Long authenticatedUserId) {
         Expense expense = findExpense(id);
+        if (expense.isDeleted()) {
+            throw new RuntimeException("Cannot update a deleted expense");
+        }
         Long groupId = expense.getGroupId();
 
         if (!groupId.equals(request.getGroupId())) {
@@ -171,12 +174,18 @@ public class ExpenseService {
                 throw new RuntimeException("Only the expense creator or payer can delete this expense");
             }
         }
+        if (expense.isDeleted()) {
+            throw new RuntimeException("This expense is already deleted");
+        }
         List<ExpenseSplit> splits = expenseSplitRepository.findByExpenseId(id);
         Long actorId = authenticatedUserId != null ? authenticatedUserId : expense.getPaidBy();
-        notifyParticipants(expense, splits, actorId, "EXPENSE_DELETED", "deleted", resolveFrontendUrl(null));
-
-        expenseSplitRepository.deleteAll(splits);
-        expenseRepository.delete(expense);
+        LocalDateTime now = LocalDateTime.now();
+        expense.setDeleted(true);
+        expense.setDeletedBy(actorId);
+        expense.setDeletedAt(now);
+        expense.setUpdatedAt(now);
+        Expense saved = expenseRepository.save(expense);
+        notifyParticipants(saved, splits, actorId, "EXPENSE_DELETED", "deleted", resolveFrontendUrl(null));
     }
 
     private void validateParticipants(Long groupId, Long paidBy, List<SplitRequest> splits) {
@@ -393,6 +402,9 @@ public class ExpenseService {
         response.setExpenseDate(expense.getExpenseDate());
         response.setTotalAmount(expense.getTotalAmount());
         response.setSplitType(expense.getSplitType());
+        response.setDeleted(expense.isDeleted());
+        response.setDeletedBy(expense.getDeletedBy());
+        response.setDeletedAt(expense.getDeletedAt());
         response.setCreatedAt(expense.getCreatedAt());
         response.setUpdatedAt(expense.getUpdatedAt());
 

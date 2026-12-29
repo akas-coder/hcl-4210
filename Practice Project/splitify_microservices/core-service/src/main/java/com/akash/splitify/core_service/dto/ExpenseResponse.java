@@ -21,6 +21,9 @@ public class ExpenseResponse {
     private LocalDate expenseDate;
     private BigDecimal totalAmount;
     private SplitType splitType;
+    private boolean deleted;
+    private Long deletedBy;
+    private LocalDateTime deletedAt;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
     private List<SplitResponse> splits;

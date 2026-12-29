@@ -84,6 +84,9 @@ public class BalanceService {
 
         List<ExpenseResponse> expenses = expenseService.getExpensesByGroup(groupId, null);
         for (ExpenseResponse expense : expenses) {
+            if (expense.isDeleted()) {
+                continue;
+            }
             Set<Long> participantsInExpense = new HashSet<>();
 
             UserBalance payer = getOrCreate(map, expense.getPaidBy());

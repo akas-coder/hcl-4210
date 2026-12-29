@@ -43,6 +43,10 @@ public class Expense {
     @Enumerated(EnumType.STRING)
     private SplitType splitType;
 
+    private boolean deleted = false;
+    private Long deletedBy;
+    private LocalDateTime deletedAt;
+
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }
