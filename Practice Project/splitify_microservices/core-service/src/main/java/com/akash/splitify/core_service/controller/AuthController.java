@@ -1,9 +1,12 @@
 package com.akash.splitify.core_service.controller;
 
 import com.akash.splitify.core_service.dto.AuthResponse;
+import com.akash.splitify.core_service.dto.ForgotPasswordRequest;
 import com.akash.splitify.core_service.dto.LoginRequest;
 import com.akash.splitify.core_service.dto.RegisterRequest;
+import com.akash.splitify.core_service.dto.ResetPasswordRequest;
 import com.akash.splitify.core_service.dto.UserRequest;
+import com.akash.splitify.core_service.dto.VerifyOtpRequest;
 import com.akash.splitify.core_service.service.AuthService;
 import com.akash.splitify.core_service.service.JwtService;
 import jakarta.validation.Valid;
@@ -14,6 +17,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/auth")
@@ -33,6 +38,24 @@ public class AuthController {
     @PostMapping("/login")
     public AuthResponse login(@Valid @RequestBody LoginRequest request) {
         return authService.login(request);
+    }
+
+    @PostMapping("/forgot-password")
+    public Map<String, String> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
+        authService.sendPasswordResetOtp(request.getEmail());
+        return Map.of("message", "OTP sent to your registered email");
+    }
+
+    @PostMapping("/verify-otp")
+    public Map<String, Object> verifyOtp(@Valid @RequestBody VerifyOtpRequest request) {
+        authService.verifyPasswordResetOtp(request.getEmail(), request.getOtp());
+        return Map.of("valid", true, "message", "OTP verified");
+    }
+
+    @PostMapping("/reset-password")
+    public Map<String, String> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
+        authService.resetPassword(request.getEmail(), request.getOtp(), request.getNewPassword());
+        return Map.of("message", "Password updated successfully. You can now sign in.");
     }
 
     @GetMapping("/me")

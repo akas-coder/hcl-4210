@@ -15,5 +15,8 @@ public class SettlementResponse {
     private Long paidBy;
     private Long paidTo;
     private BigDecimal amount;
+    private String paymentMethod;
+    private String razorpayOrderId;
+    private String razorpayPaymentId;
     private LocalDateTime createdAt;
 }

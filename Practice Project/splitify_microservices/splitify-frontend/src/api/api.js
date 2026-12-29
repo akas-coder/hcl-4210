@@ -90,6 +90,18 @@ export function getMe() {
   return client.get('/auth/me').then(res => res.data);
 }
 
+export function forgotPassword(email) {
+  return client.post('/auth/forgot-password', { email }).then(res => res.data);
+}
+
+export function verifyResetOtp(email, otp) {
+  return client.post('/auth/verify-otp', { email, otp }).then(res => res.data);
+}
+
+export function resetPassword(email, otp, newPassword) {
+  return client.post('/auth/reset-password', { email, otp, newPassword }).then(res => res.data);
+}
+
 // ---------- users (user-service) ----------
 export function getUsers() {
   return client.get('/users').then(res => res.data);
