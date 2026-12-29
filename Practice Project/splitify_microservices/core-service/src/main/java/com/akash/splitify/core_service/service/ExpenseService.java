@@ -78,6 +78,7 @@ public class ExpenseService {
         expense.setDescription(request.getDescription());
         expense.setCategory(request.getCategory() != null && !request.getCategory().isBlank() ? request.getCategory() : "General");
         expense.setNotes(request.getNotes());
+        expense.setReceiptImage(request.getReceiptImage());
         expense.setExpenseDate(request.getExpenseDate() != null ? request.getExpenseDate() : LocalDate.now());
         expense.setTotalAmount(request.getTotalAmount().setScale(2, RoundingMode.DOWN));
         expense.setSplitType(request.getSplitType());
@@ -120,6 +121,7 @@ public class ExpenseService {
         expense.setDescription(request.getDescription());
         expense.setCategory(request.getCategory() != null && !request.getCategory().isBlank() ? request.getCategory() : "General");
         expense.setNotes(request.getNotes());
+        expense.setReceiptImage(request.getReceiptImage());
         if (request.getExpenseDate() != null) {
             expense.setExpenseDate(request.getExpenseDate());
         }
@@ -399,6 +401,7 @@ public class ExpenseService {
         response.setDescription(expense.getDescription());
         response.setCategory(expense.getCategory());
         response.setNotes(expense.getNotes());
+        response.setReceiptImage(expense.getReceiptImage());
         response.setExpenseDate(expense.getExpenseDate());
         response.setTotalAmount(expense.getTotalAmount());
         response.setSplitType(expense.getSplitType());

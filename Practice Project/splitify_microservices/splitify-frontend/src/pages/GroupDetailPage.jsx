@@ -13,6 +13,7 @@ import MembersTab from '../components/MembersTab.jsx';
 import ExpensesTab from '../components/ExpensesTab.jsx';
 import BalancesTab from '../components/BalancesTab.jsx';
 import ActivityTab from '../components/ActivityTab.jsx';
+import AnalyticsTab from '../components/AnalyticsTab.jsx';
 
 function initials(name) {
   if (!name) return '?';
@@ -75,7 +76,9 @@ function GroupDetailPage({ currentUser }) {
     return <p className="muted">Loading...</p>;
   }
 
-  const totalSpent = expenses.reduce((sum, e) => sum + Number(e.totalAmount || 0), 0);
+  const totalSpent = expenses
+    .filter(e => !e.deleted)
+    .reduce((sum, e) => sum + Number(e.totalAmount || 0), 0);
   const memberIds = group.memberIds || [];
 
   function handleDeleteGroup() {
@@ -125,6 +128,9 @@ function GroupDetailPage({ currentUser }) {
         <button className={tab === 'activity' ? 'tab active' : 'tab'} onClick={() => setTab('activity')}>
           Activity ({expenses.length + settlements.length})
         </button>
+        <button className={tab === 'analytics' ? 'tab active' : 'tab'} onClick={() => setTab('analytics')}>
+          Analytics
+        </button>
         <button className={tab === 'members' ? 'tab active' : 'tab'} onClick={() => setTab('members')}>
           Members ({memberIds.length})
         </button>
@@ -138,6 +144,15 @@ function GroupDetailPage({ currentUser }) {
       )}
       {tab === 'activity' && (
         <ActivityTab expenses={expenses} settlements={settlements} userName={userName} money={money} />
+      )}
+      {tab === 'analytics' && (
+        <AnalyticsTab
+          group={group}
+          expenses={expenses}
+          settlements={settlements}
+          userName={userName}
+          money={money}
+        />
       )}
       {tab === 'members' && (
         <MembersTab group={group} currentUser={currentUser} users={users} userName={userName} onChanged={loadGroup} />

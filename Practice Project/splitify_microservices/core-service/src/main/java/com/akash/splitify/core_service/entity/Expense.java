@@ -8,6 +8,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Lob;
 import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.Setter;
@@ -34,6 +35,10 @@ public class Expense {
 
     @Column(length = 500)
     private String notes;
+
+    @Lob
+    @Column(columnDefinition = "LONGTEXT")
+    private String receiptImage;
 
     private LocalDate expenseDate;
 

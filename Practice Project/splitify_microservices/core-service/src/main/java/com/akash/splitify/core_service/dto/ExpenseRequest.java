@@ -28,6 +28,7 @@ public class ExpenseRequest {
 
     private String category;
     private String notes;
+    private String receiptImage;
     private LocalDate expenseDate;
 
     @NotNull(message = "Total amount is required")

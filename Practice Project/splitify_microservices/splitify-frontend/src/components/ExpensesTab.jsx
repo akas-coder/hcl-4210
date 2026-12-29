@@ -11,6 +11,38 @@ import {
 
 const CATEGORIES = ['General', 'Hotel', 'Food', 'Travel', 'Utilities', 'Shopping', 'Entertainment'];
 
+function compressReceiptImage(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Could not read the selected image.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Invalid image file.'));
+      img.onload = () => {
+        const maxDim = 1000;
+        let { width, height } = img;
+        if (width > maxDim || height > maxDim) {
+          if (width > height) {
+            height = Math.round((height * maxDim) / width);
+            width = maxDim;
+          } else {
+            width = Math.round((width * maxDim) / height);
+            height = maxDim;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL('image/jpeg', 0.75));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 function ExpensesTab({ group, currentUser, userName, onChanged }) {
   const memberIds = group.memberIds || [];
   const defaultPayer =
@@ -26,6 +58,7 @@ function ExpensesTab({ group, currentUser, userName, onChanged }) {
   const [category, setCategory] = useState('General');
   const [expenseDate, setExpenseDate] = useState(today);
   const [notes, setNotes] = useState('');
+  const [receiptImage, setReceiptImage] = useState('');
   const [splitType, setSplitType] = useState('EQUAL');
   const [unchecked, setUnchecked] = useState([]);
   const [values, setValues] = useState({});
@@ -53,6 +86,7 @@ function ExpensesTab({ group, currentUser, userName, onChanged }) {
     setCategory('General');
     setExpenseDate(today);
     setNotes('');
+    setReceiptImage('');
     setSplitType('EQUAL');
     setUnchecked([]);
     setValues({});
@@ -68,6 +102,7 @@ function ExpensesTab({ group, currentUser, userName, onChanged }) {
     setCategory(exp.category || 'General');
     setExpenseDate(exp.expenseDate || today);
     setNotes(exp.notes || '');
+    setReceiptImage(exp.receiptImage || '');
     setSplitType(exp.splitType || 'EQUAL');
 
     const included = (exp.splits || []).map(s => s.userId);
@@ -93,6 +128,16 @@ function ExpensesTab({ group, currentUser, userName, onChanged }) {
     } else {
       setUnchecked([...unchecked, userId]);
     }
+  }
+
+  function handleReceiptChange(e) {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    setError('');
+    compressReceiptImage(file)
+      .then(dataUrl => setReceiptImage(dataUrl))
+      .catch(err => setError(err.message));
+    e.target.value = '';
   }
 
   function changeValue(userId, text) {
@@ -183,6 +228,7 @@ function ExpensesTab({ group, currentUser, userName, onChanged }) {
       category,
       expenseDate: expenseDate || today,
       notes: notes.trim(),
+      receiptImage: receiptImage || null,
       totalAmount: Number(totalAmount),
       splitType: splitType,
       splits: splits,
@@ -309,6 +355,25 @@ function ExpensesTab({ group, currentUser, userName, onChanged }) {
 
         <div className="split-preview">{renderSplitPreview()}</div>
 
+        <div className="form-row" style={{ alignItems: 'center', marginTop: '10px' }}>
+          <label className="muted" style={{ fontSize: '13px' }}>
+            Receipt / Bill Photo (optional):{' '}
+            <input type="file" accept="image/*" onChange={handleReceiptChange} />
+          </label>
+          {receiptImage && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <img
+                src={receiptImage}
+                alt="Receipt preview"
+                style={{ width: '48px', height: '48px', objectFit: 'cover', borderRadius: '6px', border: '1px solid #d1d5db' }}
+              />
+              <button type="button" className="small secondary" onClick={() => setReceiptImage('')}>
+                Remove photo
+              </button>
+            </div>
+          )}
+        </div>
+
         <div className="form-row" style={{ marginBottom: 0 }}>
           <button type="submit" disabled={memberIds.length === 0 || saving}>
             {saving ? 'Saving...' : editingId ? 'Save changes' : 'Add expense'}
@@ -349,6 +414,18 @@ function ExpensesTab({ group, currentUser, userName, onChanged }) {
               <li key={split.userId}>{userName(split.userId)}: {money(split.amount)}</li>
             ))}
           </ul>
+          {selectedExpense.receiptImage && (
+            <div style={{ marginTop: '10px' }}>
+              <strong>Receipt / Bill:</strong>
+              <div style={{ marginTop: '6px' }}>
+                <img
+                  src={selectedExpense.receiptImage}
+                  alt="Expense receipt"
+                  style={{ maxWidth: '100%', maxHeight: '360px', borderRadius: '8px', border: '1px solid #e5e7eb' }}
+                />
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -364,6 +441,12 @@ function ExpensesTab({ group, currentUser, userName, onChanged }) {
                 {expense.description}
               </strong>{' '}
               <span className="badge badge-settlement">{expense.category || 'General'}</span>
+              {expense.receiptImage && (
+                <>
+                  {' '}
+                  <span className="badge badge-settlement">Receipt</span>
+                </>
+              )}
               {expense.deleted && (
                 <>
                   {' '}

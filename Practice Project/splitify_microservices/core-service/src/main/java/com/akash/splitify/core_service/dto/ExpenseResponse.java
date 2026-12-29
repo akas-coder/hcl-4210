@@ -10,7 +10,6 @@ import java.util.List;
 @Getter
 @Setter
 public class ExpenseResponse {
-
     private Long id;
     private Long groupId;
     private Long paidBy;
@@ -18,6 +17,7 @@ public class ExpenseResponse {
     private String description;
     private String category;
     private String notes;
+    private String receiptImage;
     private LocalDate expenseDate;
     private BigDecimal totalAmount;
     private SplitType splitType;
