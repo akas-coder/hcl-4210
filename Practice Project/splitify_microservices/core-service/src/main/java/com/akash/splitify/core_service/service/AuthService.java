@@ -12,7 +12,7 @@ import com.akash.splitify.core_service.exception.ResourceNotFoundException;
 import com.akash.splitify.core_service.repository.PasswordResetOtpRepository;
 import com.akash.splitify.core_service.repository.UserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,7 +34,9 @@ public class AuthService {
     @Autowired
     private NotificationClient notificationClient;
 
-    private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
     private final SecureRandom secureRandom = new SecureRandom();
 
     public AuthResponse register(RegisterRequest request) {

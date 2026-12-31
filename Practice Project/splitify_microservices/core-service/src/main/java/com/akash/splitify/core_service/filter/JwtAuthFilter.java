@@ -9,11 +9,11 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.core.Ordered;
-import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -27,7 +27,6 @@ import java.util.List;
 import java.util.Map;
 
 @Component
-@Order(Ordered.HIGHEST_PRECEDENCE)
 public class JwtAuthFilter extends OncePerRequestFilter {
 
     @Value("${jwt.secret}")
@@ -43,16 +42,11 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             HttpServletResponse response,
             FilterChain filterChain) throws ServletException, IOException {
 
-        // CORS headers for direct browser calls in dev or behind reverse proxy
-        response.setHeader("Access-Control-Allow-Origin", "*");
-        response.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
-        response.setHeader("Access-Control-Allow-Headers", "*");
-
         String path = request.getRequestURI();
         String method = request.getMethod();
 
         if (HttpMethod.OPTIONS.matches(method)) {
-            response.setStatus(HttpServletResponse.SC_OK);
+            filterChain.doFilter(request, response);
             return;
         }
 
@@ -61,15 +55,9 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             return;
         }
 
-        if (path.startsWith("/api/auth/")
-                || (HttpMethod.GET.matches(method) && path.startsWith("/api/groups/invites/"))) {
-            filterChain.doFilter(request, response);
-            return;
-        }
-
         String authHeader = request.getHeader(HttpHeaders.AUTHORIZATION);
         if (authHeader == null || !authHeader.startsWith("Bearer ")) {
-            writeUnauthorized(response, "Missing or invalid Authorization header");
+            filterChain.doFilter(request, response);
             return;
         }
 
@@ -84,6 +72,10 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             String userId = claims.getSubject();
             String email = claims.get("email", String.class);
 
+            UsernamePasswordAuthenticationToken authentication =
+                    new UsernamePasswordAuthenticationToken(userId, null, List.of());
+            SecurityContextHolder.getContext().setAuthentication(authentication);
+
             Map<String, String> injected = new HashMap<>();
             injected.put("X-User-Id", userId != null ? userId : "");
             injected.put("X-User-Email", email != null ? email : "");
@@ -91,8 +83,18 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             HttpServletRequest wrapped = new HeaderInjectingRequestWrapper(request, injected);
             filterChain.doFilter(wrapped, response);
         } catch (Exception ex) {
+            SecurityContextHolder.clearContext();
+            if (isPublicEndpoint(path, method)) {
+                filterChain.doFilter(request, response);
+                return;
+            }
             writeUnauthorized(response, "Invalid or expired JWT token");
         }
+    }
+
+    private boolean isPublicEndpoint(String path, String method) {
+        return path.startsWith("/api/auth/")
+                || (HttpMethod.GET.matches(method) && path.startsWith("/api/groups/invites/"));
     }
 
     private void writeUnauthorized(HttpServletResponse response, String message) throws IOException {

@@ -8,11 +8,22 @@ import {
   markAllNotificationsRead,
 } from '../api/api.js';
 
+function initials(name) {
+  if (!name) return '?';
+  return name
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map(p => p[0].toUpperCase())
+    .join('');
+}
+
 function Navbar({ currentUser, onLogout }) {
   const navigate = useNavigate();
   const location = useLocation();
   const [unreadCount, setUnreadCount] = useState(0);
   const [open, setOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
   const [recent, setRecent] = useState([]);
 
   function refreshUnread() {
@@ -32,11 +43,17 @@ function Navbar({ currentUser, onLogout }) {
   function toggleDropdown() {
     const next = !open;
     setOpen(next);
+    setProfileOpen(false);
     if (next) {
       getNotifications()
         .then(data => setRecent(data.slice(0, 6)))
         .catch(() => {});
     }
+  }
+
+  function toggleProfile() {
+    setProfileOpen(!profileOpen);
+    setOpen(false);
   }
 
   function handleClickNotification(n) {
@@ -63,6 +80,7 @@ function Navbar({ currentUser, onLogout }) {
   function handleLogout() {
     clearAuth();
     setOpen(false);
+    setProfileOpen(false);
     if (onLogout) onLogout();
     navigate('/login');
   }
@@ -76,7 +94,6 @@ function Navbar({ currentUser, onLogout }) {
       {currentUser ? (
         <>
           <NavLink to="/" end>Groups</NavLink>
-          <NavLink to="/users">Friends &amp; Users</NavLink>
 
           <div style={{ position: 'relative' }}>
             <button
@@ -155,9 +172,81 @@ function Navbar({ currentUser, onLogout }) {
             )}
           </div>
 
-          <span style={{ color: '#fff', fontSize: '14px', fontWeight: 600 }}>
-            {currentUser.name}
-          </span>
+          <div style={{ position: 'relative' }}>
+            <button
+              type="button"
+              className="small"
+              onClick={toggleProfile}
+              style={{
+                background: 'rgba(255,255,255,0.2)',
+                color: '#fff',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+              }}
+              aria-label="Profile"
+            >
+              <span
+                style={{
+                  width: '22px',
+                  height: '22px',
+                  borderRadius: '50%',
+                  background: '#fff',
+                  color: '#1cc29f',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontSize: '11px',
+                  fontWeight: 800,
+                }}
+              >
+                {initials(currentUser.name)}
+              </span>
+              <span>{currentUser.name}</span>
+              <span style={{ fontSize: '10px' }}>&#9662;</span>
+            </button>
+
+            {profileOpen && (
+              <div
+                className="card"
+                style={{
+                  position: 'absolute',
+                  right: 0,
+                  top: '40px',
+                  width: '260px',
+                  zIndex: 1000,
+                  boxShadow: '0 8px 24px rgba(0,0,0,0.15)',
+                  color: '#1e293b',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '10px' }}>
+                  <span className="avatar" style={{ width: '36px', height: '36px', fontSize: '14px' }}>
+                    {initials(currentUser.name)}
+                  </span>
+                  <div>
+                    <div style={{ fontWeight: 700, fontSize: '15px' }}>{currentUser.name}</div>
+                    <div className="muted" style={{ fontSize: '12px' }}>User #{currentUser.id}</div>
+                  </div>
+                </div>
+                <div style={{ fontSize: '13px', borderTop: '1px solid #e2e8f0', paddingTop: '8px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                  <div>
+                    <strong>Email:</strong> {currentUser.email || '—'}
+                  </div>
+                  <div>
+                    <strong>Phone:</strong> {currentUser.phone || 'Not provided'}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="small danger"
+                  onClick={handleLogout}
+                  style={{ width: '100%', marginTop: '12px' }}
+                >
+                  Logout
+                </button>
+              </div>
+            )}
+          </div>
           <button
             type="button"
             className="small"

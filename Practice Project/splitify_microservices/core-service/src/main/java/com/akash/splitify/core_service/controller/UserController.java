@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
@@ -34,11 +35,22 @@ public class UserController {
         return userService.searchUsers(query);
     }
     @PutMapping("/{id}")
-    public UserRequest updateUser(@PathVariable Long id, @Valid @RequestBody UserRequest request) {
+    public UserRequest updateUser(
+            @PathVariable Long id,
+            @Valid @RequestBody UserRequest request,
+            @RequestHeader(value = "X-User-Id", required = false) Long currentUserId) {
+        if (currentUserId == null || !currentUserId.equals(id)) {
+            throw new SecurityException("You can only update your own profile");
+        }
         return userService.updateUser(id, request);
     }
     @DeleteMapping("/{id}")
-    public String deleteUser(@PathVariable Long id) {
+    public String deleteUser(
+            @PathVariable Long id,
+            @RequestHeader(value = "X-User-Id", required = false) Long currentUserId) {
+        if (currentUserId == null || !currentUserId.equals(id)) {
+            throw new SecurityException("You can only delete your own account");
+        }
         userService.deleteUser(id);
         return "User deleted";
     }

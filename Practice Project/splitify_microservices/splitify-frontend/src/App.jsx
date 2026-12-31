@@ -3,7 +3,6 @@ import { Routes, Route, Navigate } from 'react-router-dom';
 import Navbar from './components/Navbar.jsx';
 import GroupsPage from './pages/GroupsPage.jsx';
 import GroupDetailPage from './pages/GroupDetailPage.jsx';
-import UsersPage from './pages/UsersPage.jsx';
 import LoginPage from './pages/LoginPage.jsx';
 import JoinGroupPage from './pages/JoinGroupPage.jsx';
 import NotificationsPage from './pages/NotificationsPage.jsx';
@@ -44,11 +43,7 @@ function App() {
           />
           <Route
             path="/users"
-            element={
-              <RequireAuth>
-                <UsersPage />
-              </RequireAuth>
-            }
+            element={<Navigate to="/" replace />}
           />
           <Route
             path="/notifications"
